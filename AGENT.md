@@ -111,3 +111,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - [搜索栏入口和横屏](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46886067842) 验证通过。保持同样的缩短比例，横竖屏均可点空白关闭，旋转后保留草稿。定向设备验收已完成。
 - 本轮正式构建已经重新生成 Baseline Profile，Pager 与 Webtoon 覆盖检查通过。开始组装五种 APK。
 - [正式五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884047772) 已通过，未签名 Artifact `15607674571` 与其 SHA-256 已核对。正在使用现有正式证书签名。
+- [正式签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46891165783) 已通过，复核五包证书和 V2/V3 签名，已清理临时签名材料。[标准发布](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46891334382) 正在检查安装与升级。
