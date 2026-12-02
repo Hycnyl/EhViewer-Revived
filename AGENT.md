@@ -109,3 +109,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - [最终源码专项验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884047741) 和 [Android 实际界面验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884149177) 均通过。纯黑氛围主题验证了分页与侧栏同底色、标签的中性底色。四类侧栏入口、点空白、选择保留、表达式滚动和快速搜索的有效/红色禁用状态已核对。
 - 发布源码固定为 `e037331d3f939c5749c6f23e94f097fdd8696aa6`。等待 [标准五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884047772)。复用同一候选 APK 补测搜索栏入口和横屏短窗。
 - [搜索栏入口和横屏](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46886067842) 验证通过。保持同样的缩短比例，横竖屏均可点空白关闭，旋转后保留草稿。定向设备验收已完成。
+- 本轮正式构建已经重新生成 Baseline Profile，Pager 与 Webtoon 覆盖检查通过。开始组装五种 APK。
