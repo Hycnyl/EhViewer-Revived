@@ -696,6 +696,10 @@
     <string name="read_cache_gallery_selected">%1$d selected</string>
     <string name="read_cache_gallery_confirm">Clear cached pages from the %1$d selected galleries?</string>
     <string name="read_cache_gallery_empty">No cached galleries</string>
+    <string name="read_cache_sort_newest">Time · newest first</string>
+    <string name="read_cache_sort_oldest">Time · oldest first</string>
+    <string name="read_cache_sort_title_ascending">Title · A–Z</string>
+    <string name="read_cache_sort_title_descending">Title · Z–A</string>
     <string name="read_cache_gallery_load_failed">Could not load the gallery list.</string>
     <string name="read_cache_cleanup_action">Clear</string>
     <string name="read_cache_cleanup_running">Clearing…</string>
@@ -856,7 +860,7 @@
     <string name="combined_start_current">Start from current search</string>
     <string name="combined_start_blank">Start with an empty draft</string>
     <string name="combined_saved_empty">Tap + to create a search combination.</string>
-    <string name="combined_help">Start from the current search or an empty draft. Choose a condition group, then add tags from favorites or the dictionary. Tap a saved combination to run it or use its menu to edit or copy it.</string>
+    <string name="combined_help">Build a search expression visually.\n\nSeparate terms with spaces. Plain terms must all match. Prefix each alternative with ~ (for example, ~language:english ~language:chinese) and each exclusion with -.\n\nUse a namespace to search a specific tag. For example, other:\"full color$\" matches that exact tag. Quotes keep words together, and $ ends an exact tag match. The usual limits are 200 characters, five inclusions and ten exclusions.\n\nType additional terms in the expression box. title:\"space story\" searches titles only. An unqualified \"space story\" finds the phrase in titles or tags. A bare word such as space also searches both. tag: searches all tag namespaces, and uploader: searches by uploader.</string>
     <string name="combined_required">Match all</string>
     <string name="combined_any">Match any</string>
     <string name="combined_excluded">Exclude these</string>

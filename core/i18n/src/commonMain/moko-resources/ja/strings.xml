@@ -665,6 +665,10 @@
     <string name="read_cache_gallery_selected">%1$d 件選択中</string>
     <string name="read_cache_gallery_confirm">選択した %1$d 件のギャラリーのページキャッシュを削除しますか？</string>
     <string name="read_cache_gallery_empty">キャッシュ済みのギャラリーがありません</string>
+    <string name="read_cache_sort_newest">日時 · 新しい順</string>
+    <string name="read_cache_sort_oldest">日時 · 古い順</string>
+    <string name="read_cache_sort_title_ascending">タイトル · 昇順</string>
+    <string name="read_cache_sort_title_descending">タイトル · 降順</string>
     <string name="read_cache_gallery_load_failed">ギャラリー一覧を読み込めませんでした。</string>
     <string name="read_cache_cleanup_action">削除</string>
     <string name="read_cache_cleanup_running">削除中…</string>
@@ -790,7 +794,7 @@
     <string name="combined_start_current">現在の検索条件を使う</string>
     <string name="combined_start_blank">空の条件から作成</string>
     <string name="combined_saved_empty">「＋」で検索条件の組み合わせを作成できます。</string>
-    <string name="combined_help">現在の検索条件か空の状態から作成できます。条件のグループを選び、お気に入りや辞書からタグを追加してください。保存した組み合わせはタップで検索し、メニューから編集やコピーができます。</string>
+    <string name="combined_help">検索式を視覚的に組み立てます。\n\n条件は空白で区切り、通常の条件はすべて一致が必要です。いずれかに一致すればよい条件にはそれぞれ ~（例 ~language:english ~language:chinese）、除外する条件にはそれぞれ - を付けます。\n\nother:\"full color$\" のように名前空間でタグを指定します。引用符で複数の単語をまとめ、末尾の $ でタグを完全一致にします。通常は 200 文字、包含 5 件、除外 10 件までです。\n\n検索式欄には直接入力できます。title:\"space story\" はタイトルだけを検索します。接頭辞のない \"space story\" はタイトルとタグから語句を、space は両方から単語を探します。tag: は全名前空間、uploader: は投稿者を検索します。</string>
     <string name="combined_required">すべて含む</string>
     <string name="combined_any">いずれかを含む</string>
     <string name="combined_excluded">除外する</string>

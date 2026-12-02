@@ -47,6 +47,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -146,6 +147,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var combinedDraft by rememberSaveable(stateSaver = combinedSearchDraftSaver) { mutableStateOf<CombinedSearchSource?>(null) }
     val searchFocus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var searchBarOffsetY by remember { mutableIntStateOf(0) }
     var fabExpanded by remember { mutableStateOf(false) }
     var fabHidden by remember { mutableStateOf(false) }
@@ -216,6 +218,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     }
 
     fun openBuilder(source: CombinedSearchSource) {
+        if (searchBarExpanded) keyboard?.hide()
         searchFocus.clearFocus()
         combinedDraft = source
     }

@@ -70,6 +70,8 @@ fun SearchFilter(
     onLanguageChange: (Int) -> Unit,
     advancedOption: AdvancedSearchOption,
     onAdvancedOptionChange: (AdvancedSearchOption) -> Unit,
+    languageTags: List<String> = S_LANG_TAGS.asList(),
+    languageEnabled: Boolean = true,
 ) = Column(modifier) {
     val animateItems by Settings.animateItems.collectAsState()
     fun isCategoryChecked(bit: Int) = category and bit != 0
@@ -98,12 +100,12 @@ fun SearchFilter(
         val languageStr = stringResource(id = R.string.key_language)
         val translate by Settings.showTagTranslations.collectAsState()
         val translatable = translate && EhTagDatabase.initialized && EhTagDatabase.translatable
-        val languages = remember(any, translatable, EhTagDatabase.revision) {
-            List(S_LANG_TAGS.size + 1) { i ->
+        val languages = remember(any, languageTags, translatable, EhTagDatabase.revision) {
+            List(languageTags.size + 1) { i ->
                 if (i == 0) {
                     any
                 } else {
-                    val tag = S_LANG_TAGS[i - 1].substringAfter(':')
+                    val tag = languageTags[i - 1].substringAfter(':')
                     if (translatable) {
                         EhTagDatabase.getTranslation("l", tag) ?: tag
                     } else {
@@ -117,6 +119,7 @@ fun SearchFilter(
             menuItems = languages,
             selectedItemIndex = language + 1,
             onSelectedItemIndexChange = { onLanguageChange(it - 1) },
+            enabled = languageEnabled,
         )
         val minRatingItems = stringArrayResource(id = com.hippo.ehviewer.R.array.search_min_rating)
         val minRatingStr = stringResource(id = R.string.search_sr)

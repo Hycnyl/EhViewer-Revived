@@ -173,6 +173,36 @@ class ReadCacheCleanupTest {
     }
 
     @Test
+    fun sortMenuChangesBothLayoutsWithoutDroppingSelection() {
+        showGalleryList()
+        val first = compose.onNodeWithText("Gallery #100")
+        val last = compose.onNodeWithText("Gallery #300")
+        first.performTouchInput { longClick() }
+
+        fun chooseSort(label: String) {
+            compose.onNodeWithContentDescription("Sort by").performClick()
+            compose.onNodeWithText(label).performClick()
+        }
+
+        fun firstIsAboveLast(): Boolean = first.fetchSemanticsNode().boundsInRoot.top < last.fetchSemanticsNode().boundsInRoot.top
+        assertTrue(firstIsAboveLast())
+        chooseSort("Time · oldest first")
+        assertTrue(!firstIsAboveLast())
+        chooseSort("Title · A–Z")
+        assertTrue(firstIsAboveLast())
+        chooseSort("Title · Z–A")
+        assertTrue(!firstIsAboveLast())
+        first.assertIsSelected()
+
+        compose.onNodeWithContentDescription("Cover view").performClick()
+        val firstCover = compose.onNodeWithContentDescription("Gallery #100").assertIsSelected()
+        val lastCover = compose.onNodeWithContentDescription("Gallery #300")
+        assertTrue(firstCover.fetchSemanticsNode().boundsInRoot.left > lastCover.fetchSemanticsNode().boundsInRoot.left)
+        chooseSort("Time · newest first")
+        assertTrue(firstCover.fetchSemanticsNode().boundsInRoot.left < lastCover.fetchSemanticsNode().boundsInRoot.left)
+    }
+
+    @Test
     @Config(qualifiers = "en-rUS-sw600dp-w800dp-h1100dp-mdpi")
     fun tabletCoverViewShowsThreeColumns() {
         showGalleryList(count = 6)

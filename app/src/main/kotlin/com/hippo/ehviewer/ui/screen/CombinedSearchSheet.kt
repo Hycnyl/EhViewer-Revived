@@ -7,19 +7,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.filled.Add
@@ -28,7 +31,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBoxDefaults
@@ -138,7 +139,10 @@ internal fun CombinedSearchSheet(
                             onClick = {
                                 launch {
                                     awaitConfirmationOrCancel(title = R.string.combined_search, showCancelButton = false) {
-                                        Text(stringResource(R.string.combined_help))
+                                        Text(
+                                            text = stringResource(R.string.combined_help),
+                                            modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                                        )
                                     }
                                 }
                             },
@@ -373,7 +377,6 @@ private fun FavoriteTagsPanel(onUse: (SearchExpression) -> Unit, onSearch: (Sear
         if (selected.isNotEmpty()) {
             val expression = remember(selected) { SearchExpression(selected.map { SearchTerm.forTag(it, SearchPlacement.Required, TagMatch.Exact) }) }
             val canSearch = remember(expression) { expression.validate().isEmpty() }
-            val colors = MaterialTheme.colorScheme
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                 Row(
@@ -394,13 +397,13 @@ private fun FavoriteTagsPanel(onUse: (SearchExpression) -> Unit, onSearch: (Sear
                         modifier = Modifier.weight(1f),
                         contentPadding = padding,
                         enabled = canSearch,
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            disabledContainerColor = colors.errorContainer,
-                            disabledContentColor = colors.onErrorContainer,
-                        ),
                     ) { Text(stringResource(R.string.combined_run), textAlign = TextAlign.Center) }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (selected.all { it in favoriteKeys }) {
                         TextButton(
                             onClick = {
@@ -412,11 +415,17 @@ private fun FavoriteTagsPanel(onUse: (SearchExpression) -> Unit, onSearch: (Sear
                                     selectedKeys = emptyList()
                                 }
                             },
-                        ) { Text(stringResource(R.string.combined_unfavorite_tag)) }
+                            modifier = Modifier.weight(1f),
+                            contentPadding = padding,
+                        ) { Text(stringResource(R.string.combined_unfavorite_tag), textAlign = TextAlign.Center) }
+                    } else {
+                        Spacer(Modifier.weight(1f))
                     }
-                    TextButton(onClick = { selectedKeys = emptyList() }) {
-                        Text(stringResource(R.string.read_cache_selection_cancel))
-                    }
+                    TextButton(
+                        onClick = { selectedKeys = emptyList() },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = padding,
+                    ) { Text(stringResource(R.string.read_cache_selection_cancel), textAlign = TextAlign.Center) }
                 }
             }
         }

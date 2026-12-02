@@ -2,6 +2,7 @@
 package com.hippo.ehviewer.search
 
 import com.ehviewer.core.database.model.QuickSearch
+import com.ehviewer.core.model.GalleryInfo.Companion.S_LANGS
 import com.ehviewer.core.model.GalleryInfo.Companion.S_LANG_TAGS
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.data.ListUrlBuilder
@@ -32,13 +33,31 @@ internal fun ListUrlBuilder.expression(): SearchExpression = when (mode) {
     else -> SearchExpression()
 }
 
+private val additionalSearchLanguages = mapOf(
+    "ja" to "language:japanese",
+    "nb" to "language:norwegian",
+    "tr" to "language:turkish",
+)
+internal val combinedSearchLanguageTags = S_LANG_TAGS.toList() + additionalSearchLanguages.values
+private val filterLanguageTags = combinedSearchLanguageTags.map(TagIdentity::from)
+
+internal fun combinedSearchLanguageIndex(locale: Locale): Int {
+    val code = when (locale.language) {
+        "no", "nn" -> "nb"
+        else -> locale.language
+    }
+    val extraTag = additionalSearchLanguages[code]
+    return if (extraTag != null) combinedSearchLanguageTags.indexOf(extraTag) else S_LANGS.indexOf(code.uppercase(Locale.ROOT))
+}
+
+internal val SearchExpression.acceptsLanguageFilter: Boolean
+    get() = terms.none { it.namespace?.value == "language" || it.qualifier == "gid" }
+
 internal fun SearchExpression.withLanguage(language: Int): SearchExpression {
-    if (terms.any { it.namespace?.value == "language" || it.qualifier == "gid" }) return this
+    if (!acceptsLanguageFilter) return this
     val tag = filterLanguageTags.getOrNull(language) ?: return this
     return copy(terms = listOf(SearchTerm.forTag(tag, SearchPlacement.Required, TagMatch.Exact)) + terms)
 }
-
-private val filterLanguageTags = S_LANG_TAGS.map(TagIdentity::from)
 
 internal val SearchExpression.filterLanguage: Int
     get() {
@@ -47,7 +66,8 @@ internal val SearchExpression.filterLanguage: Int
         return term.tag?.let(filterLanguageTags::indexOf) ?: -1
     }
 
-internal fun SearchExpression.replaceFilterLanguage(language: Int): SearchExpression = SearchExpression(terms.filterNot { it.namespace?.value == "language" }).withLanguage(language)
+internal fun SearchExpression.withoutSingleLanguageFilter(): SearchExpression =
+    if (filterLanguage < 0) this else copy(terms = terms.filterNot { it.namespace?.value == "language" })
 
 internal val ListUrlBuilder.combinedCategory
     get() = category.takeIf { it > 0 } ?: EhUtils.ALL_CATEGORY

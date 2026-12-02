@@ -14,14 +14,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.hippo.ehviewer.client.data.GalleryVersionNode
+import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.parser.Limits
+import com.hippo.ehviewer.ui.GalleryVersionTimelineNode
+import com.hippo.ehviewer.ui.rememberGalleryVersionColumnWidth
 import com.materialkolor.hct.Hct
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -99,6 +106,32 @@ class GalleryDialogUiTest {
         compose.onNodeWithText("Image Quota Usage Tip").assertDoesNotExist()
         icon.assertDoesNotExist()
         compose.onNodeWithText("Quota figures").assertExists()
+    }
+
+    @Test
+    fun timelineTimestampStaysOnOneLineOnANarrowPhone() {
+        val posted = "2028-08-28 08:58"
+        val node = GalleryVersionNode(GalleryVersionRef(12345678L, null), posted = posted, pages = 128, sizeText = "128.8 MB")
+        compose.setContent {
+            MaterialTheme {
+                Box(Modifier.width(320.dp)) {
+                    GalleryVersionTimelineNode(
+                        node = node,
+                        roles = emptyList(),
+                        columnWidth = rememberGalleryVersionColumnWidth(posted),
+                        first = true,
+                        last = true,
+                        solidBefore = false,
+                        solidAfter = false,
+                        onNavigate = {},
+                        onCopy = {},
+                    )
+                }
+            }
+        }
+        val result = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(posted, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(result) }
+        assertEquals(1, result.single().lineCount)
     }
 
     @Test

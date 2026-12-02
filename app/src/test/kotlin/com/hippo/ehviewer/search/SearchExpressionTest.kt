@@ -7,6 +7,7 @@ import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_NORMAL
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_SUBSCRIPTION
 import com.hippo.ehviewer.client.data.ListUrlBuilder.Companion.MODE_TAG
+import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,17 +129,42 @@ class SearchExpressionTest {
     }
 
     @Test
-    fun builderCategoriesAndLanguageMatchTheEditableExpression() {
+    fun builderCategoriesDefaultToAllAndPreserveExplicitSelections() {
         assertEquals(EhUtils.ALL_CATEGORY, ListUrlBuilder().combinedCategory)
         assertEquals(EhUtils.ALL_CATEGORY, ListUrlBuilder(category = 0).combinedCategory)
         assertEquals(EhUtils.MANGA, ListUrlBuilder(category = EhUtils.MANGA).combinedCategory)
+    }
+
+    @Test
+    fun builderLocaleSelectsOneLanguageForAllChineseRegions() {
+        for (tag in listOf("zh-CN", "zh-HK", "zh-TW")) {
+            val index = combinedSearchLanguageIndex(Locale.forLanguageTag(tag))
+            assertEquals("language:chinese", combinedSearchLanguageTags[index])
+        }
+        for ((tag, name) in mapOf("en-US" to "english", "ja" to "japanese", "nb-NO" to "norwegian", "tr" to "turkish")) {
+            val index = combinedSearchLanguageIndex(Locale.forLanguageTag(tag))
+            assertEquals("language:$name", combinedSearchLanguageTags[index])
+        }
+        assertEquals(-1, combinedSearchLanguageIndex(Locale.ROOT))
+    }
+
+    @Test
+    fun dropdownLanguageMergesOnlyIntoTheEffectiveQuery() {
+        val chinese = combinedSearchLanguageIndex(Locale.forLanguageTag("zh-HK"))
+        val draft = SearchExpression()
+        val url = combinedSearchUrl(MODE_NORMAL, draft, language = chinese)
+        assertTrue(draft.text.isEmpty())
+        assertEquals("language:chinese$", url.toQuickSearch("").keyword)
+        assertTrue(SearchExpression.parse("title:sample a:alice$ o:demo$ p:comic$ c:charlie$").withLanguage(chinese).validate().contains(SearchProblem.TooManyRequired))
+
         val query = SearchExpression.parse("scenery l:chinese$ -other:sample$")
-        assertEquals(1, query.filterLanguage)
-        val noLanguage = query.replaceFilterLanguage(-1)
+        assertEquals(chinese, query.filterLanguage)
+        val noLanguage = query.withoutSingleLanguageFilter()
         assertEquals("scenery -other:sample$", noLanguage.text)
-        assertEquals(-1, noLanguage.filterLanguage)
-        assertEquals(query.replaceFilterLanguage(1).text, noLanguage.replaceFilterLanguage(1).text)
-        assertEquals(-1, SearchExpression.parse("~l:chinese$ ~l:japanese$").filterLanguage)
+        assertTrue(noLanguage.acceptsLanguageFilter)
+        val multiple = SearchExpression.parse("~l:chinese$ ~l:japanese$")
+        assertFalse(multiple.acceptsLanguageFilter)
+        assertEquals(multiple, multiple.withoutSingleLanguageFilter().withLanguage(chinese))
     }
 
     @Test

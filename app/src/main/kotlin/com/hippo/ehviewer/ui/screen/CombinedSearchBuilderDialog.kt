@@ -6,16 +6,15 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,12 +32,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,8 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.ui.component.IconTooltip
 import com.ehviewer.core.ui.component.LabeledCheckbox
@@ -76,14 +75,17 @@ import com.hippo.ehviewer.search.SearchProblem
 import com.hippo.ehviewer.search.SearchTerm
 import com.hippo.ehviewer.search.TagFavorites
 import com.hippo.ehviewer.search.TagMatch
+import com.hippo.ehviewer.search.acceptsLanguageFilter
 import com.hippo.ehviewer.search.automaticallyNamed
 import com.hippo.ehviewer.search.combinedCategory
+import com.hippo.ehviewer.search.combinedSearchLanguageIndex
+import com.hippo.ehviewer.search.combinedSearchLanguageTags
 import com.hippo.ehviewer.search.combinedSearchUrl
 import com.hippo.ehviewer.search.expression
 import com.hippo.ehviewer.search.filterLanguage
-import com.hippo.ehviewer.search.replaceFilterLanguage
 import com.hippo.ehviewer.search.sameSearch
 import com.hippo.ehviewer.search.withLanguage
+import com.hippo.ehviewer.search.withoutSingleLanguageFilter
 import com.hippo.ehviewer.ui.main.AdvancedSearchOption
 import com.hippo.ehviewer.ui.main.SearchFilter
 import com.hippo.ehviewer.ui.search.CompactTagPicker
@@ -111,11 +113,15 @@ internal fun CombinedSearchBuilderDialog(
     val scope = rememberCoroutineScope()
     val initial = source.filters
     val standardSearch = initial.mode in setOf(ListUrlBuilder.MODE_NORMAL, ListUrlBuilder.MODE_SUBSCRIPTION)
-    val initialQuery = remember(initial) {
-        val query = initial.expression()
-        if (standardSearch) query.withLanguage(initial.language) else query
+    val configuration = LocalConfiguration.current
+    val initialQuery = remember(initial) { initial.expression() }
+    val initialLanguage = when {
+        standardSearch && initial.language in combinedSearchLanguageTags.indices -> initial.language
+        source.savedId != null -> -1
+        else -> combinedSearchLanguageIndex(configuration.locales[0])
     }
     var raw by rememberSaveable { mutableStateOf(initialQuery.text) }
+    var language by rememberSaveable { mutableIntStateOf(initialLanguage) }
     var category by rememberSaveable { mutableIntStateOf(initial.combinedCategory) }
     var advancedFlags by rememberSaveable { mutableIntStateOf(initial.advanceSearch.coerceAtLeast(0)) }
     var minimumRating by rememberSaveable { mutableIntStateOf(initial.minRating.coerceAtLeast(0)) }
@@ -128,12 +134,22 @@ internal fun CombinedSearchBuilderDialog(
     val showTranslations by Settings.showTagTranslations.collectAsState()
     val translate = showTranslations && EhTagDatabase.translatable
     val query = remember(raw) { SearchExpression.parse(raw) }
+    val effectiveQuery = remember(query, language) { query.withLanguage(language) }
+    val queryWithoutLanguage = remember(query) { query.withoutSingleLanguageFilter() }
     val placement = SearchPlacement.entries[placementIndex]
     val placedTerms = query.terms.withIndex().filter { it.value.placement == placement }
     val selectedTags = placedTerms.mapNotNullTo(hashSetOf()) { it.value.tag }
-    val url = combinedSearchUrl(initial.mode, query, category, -1, advancedFlags, minimumRating, firstPage, lastPage)
+    val url = combinedSearchUrl(
+        mode = initial.mode,
+        query = effectiveQuery,
+        category = category,
+        advanced = advancedFlags,
+        rating = minimumRating,
+        pageFrom = firstPage,
+        pageTo = lastPage,
+    )
     val unchangedLegacy = source.savedId != null && !standardSearch &&
-        initialQuery == query && initial.combinedCategory == category &&
+        initialQuery == query && initialLanguage == language && initial.combinedCategory == category &&
         initial.advanceSearch.coerceAtLeast(0) == advancedFlags &&
         initial.minRating.coerceAtLeast(0) == minimumRating && initial.pageFrom.coerceAtLeast(0) == firstPage && initial.pageTo.coerceAtLeast(0) == lastPage
     val criteria = if (unchangedLegacy) initial.toQuickSearch("") else url.toQuickSearch("")
@@ -142,7 +158,7 @@ internal fun CombinedSearchBuilderDialog(
     } else if (unchangedLegacy) {
         null
     } else {
-        query.validate().firstOrNull()?.message
+        effectiveQuery.validate().firstOrNull()?.message
     }
     val canSubmit = problem == null && !saving
     val currentPosition = source.currentResult?.let { result ->
@@ -205,122 +221,124 @@ internal fun CombinedSearchBuilderDialog(
         }
     }
 
-    Dialog(
+    val windowHeight = configuration.screenHeightDp.dp
+    val sheetHeight = minOf(windowHeight * (if (windowHeight < 540.dp) 0.68f else 0.52f), 520.dp)
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = 680.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         val focusManager = LocalFocusManager.current
-        BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            val availableHeight = maxHeight
-            Surface(
-                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().heightIn(max = minOf(availableHeight, 760.dp) * 0.75f),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Column {
-                    CompactTagPicker(
-                        favorites = favorites,
-                        selected = selectedTags,
-                        onChoose = { tag ->
-                            val existing = placedTerms.firstOrNull { it.value.tag == tag }
-                            if (existing == null) {
-                                raw = SearchExpression(query.terms + SearchTerm.forTag(tag, placement, TagMatch.Exact)).text
-                            } else {
-                                changeTerm(existing.index, null)
-                            }
-                        },
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    ) {
-                        item("expression") {
-                            SearchExpressionEditor(
-                                raw = raw,
-                                onChange = { raw = it },
-                                expression = query.text,
-                                isError = problem != null,
-                            )
+        Box(Modifier.fillMaxWidth().height(sheetHeight)) {
+            Column(Modifier.fillMaxSize()) {
+                CompactTagPicker(
+                    favorites = favorites,
+                    selected = selectedTags,
+                    onChoose = { tag ->
+                        val existing = placedTerms.firstOrNull { it.value.tag == tag }
+                        if (existing == null) {
+                            raw = SearchExpression(query.terms + SearchTerm.forTag(tag, placement, TagMatch.Exact)).text
+                        } else {
+                            changeTerm(existing.index, null)
                         }
-                        item("filters") {
-                            with(dialogs) {
-                                with(scope) {
-                                    SearchFilter(
-                                        category = category,
-                                        onCategoryChange = { category = it },
-                                        language = query.filterLanguage,
-                                        onLanguageChange = { raw = query.replaceFilterLanguage(it).text },
-                                        advancedOption = AdvancedSearchOption(advancedFlags, minimumRating, firstPage, lastPage),
-                                        onAdvancedOptionChange = {
-                                            advancedFlags = it.advanceSearch
-                                            minimumRating = it.minRating
-                                            firstPage = it.fromPage
-                                            lastPage = it.toPage
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        item("placements") {
-                            PlacementTabs(placement) { placementIndex = it.ordinal }
-                        }
-                        if (placedTerms.isNotEmpty()) {
-                            item("conditions") {
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    for ((index, term) in placedTerms) {
-                                        ConditionChip(term, term.displayLabel(context, translate), onChange = { changeTerm(index, it) })
-                                    }
-                                }
-                            }
-                        }
-                        if (currentPosition != null) {
-                            item("progress") {
-                                Box(Modifier.padding(horizontal = 16.dp)) {
-                                    LabeledCheckbox(
-                                        checked = saveProgress,
-                                        onCheckedChange = { saveProgress = it },
-                                        label = stringResource(R.string.save_progress),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (problem != null) {
-                        Text(
-                            text = stringResource(problem),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    item("expression") {
+                        SearchExpressionEditor(
+                            raw = raw,
+                            onChange = { raw = it },
+                            expression = effectiveQuery.text,
+                            isError = problem != null,
                         )
                     }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    ) {
-                        if (source.savedId != null) {
-                            TextButton(
-                                onClick = {
-                                    focusManager.clearFocus()
-                                    save(asNew = true)
-                                },
-                                enabled = canSubmit,
-                            ) { Text(stringResource(R.string.combined_save_copy)) }
+                    item("filters") {
+                        with(dialogs) {
+                            with(scope) {
+                                SearchFilter(
+                                    category = category,
+                                    onCategoryChange = { category = it },
+                                    language = if (query.acceptsLanguageFilter) language else query.filterLanguage,
+                                    onLanguageChange = {
+                                        language = it
+                                        if (queryWithoutLanguage != query) raw = queryWithoutLanguage.text
+                                    },
+                                    languageTags = combinedSearchLanguageTags,
+                                    languageEnabled = queryWithoutLanguage.acceptsLanguageFilter,
+                                    advancedOption = AdvancedSearchOption(advancedFlags, minimumRating, firstPage, lastPage),
+                                    onAdvancedOptionChange = {
+                                        advancedFlags = it.advanceSearch
+                                        minimumRating = it.minRating
+                                        firstPage = it.fromPage
+                                        lastPage = it.toPage
+                                    },
+                                )
+                            }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                focusManager.clearFocus()
-                                save(asNew = false)
-                            },
-                            enabled = canSubmit,
-                        ) { Text(stringResource(R.string.combined_save)) }
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                onRun(if (unchangedLegacy) initial else url)
-                            },
-                            enabled = canSubmit,
-                        ) { Text(stringResource(R.string.combined_run)) }
                     }
+                    item("placements") {
+                        PlacementTabs(placement) { placementIndex = it.ordinal }
+                    }
+                    if (placedTerms.isNotEmpty()) {
+                        item("conditions") {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                for ((index, term) in placedTerms) {
+                                    ConditionChip(term, term.displayLabel(context, translate), onChange = { changeTerm(index, it) })
+                                }
+                            }
+                        }
+                    }
+                    if (currentPosition != null) {
+                        item("progress") {
+                            Box(Modifier.padding(horizontal = 16.dp)) {
+                                LabeledCheckbox(
+                                    checked = saveProgress,
+                                    onCheckedChange = { saveProgress = it },
+                                    label = stringResource(R.string.save_progress),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (problem != null) {
+                    Text(
+                        text = stringResource(problem),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    if (source.savedId != null) {
+                        TextButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                save(asNew = true)
+                            },
+                            enabled = canSubmit,
+                        ) { Text(stringResource(R.string.combined_save_copy)) }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            save(asNew = false)
+                        },
+                        enabled = canSubmit,
+                    ) { Text(stringResource(R.string.combined_save)) }
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onRun(if (unchangedLegacy) initial else url)
+                        },
+                        enabled = canSubmit,
+                    ) { Text(stringResource(R.string.combined_run)) }
                 }
             }
             dialogs.Place()

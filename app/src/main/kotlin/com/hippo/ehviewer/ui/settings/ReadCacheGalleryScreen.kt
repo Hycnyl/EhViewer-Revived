@@ -1,7 +1,9 @@
 // Copyright 2026 Hycnyl. SPDX-License-Identifier: GPL-3.0-or-later
 package com.hippo.ehviewer.ui.settings
 
+import android.content.Context
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
@@ -16,10 +18,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -51,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -85,6 +91,8 @@ import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.ramcosta.composedestinations.annotation.Destination
 import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
+import java.text.Collator
+import java.util.Locale
 import kotlinx.coroutines.launch
 import moe.tarsin.coroutines.runSuspendCatching
 
@@ -135,12 +143,18 @@ internal fun ReadCacheGalleryLayout(
     onClear: suspend (List<ReadCachedGallery>) -> Unit,
 ) {
     var grid by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(ReadCacheGallerySort.Newest) }
     var selection by rememberSaveable { mutableStateOf(LongArray(0)) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val galleryIds = remember(galleries) { galleries.orEmpty().mapTo(linkedSetOf()) { it.gid } }
     val selectedIds = remember(selection, galleryIds) { selection.toSet().intersect(galleryIds) }
     val selecting = selectedIds.isNotEmpty()
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val sortedGalleries = remember(galleries, sort, context, locale) {
+        galleries?.let { sort.order(it, locale) { gallery -> gallery.displayTitle(context) } }
+    }
 
     fun clearSelected() {
         if (busy || !selecting) return
@@ -174,6 +188,7 @@ internal fun ReadCacheGalleryLayout(
                 navigationIcon = navigationIcon,
                 actions = {
                     GalleryViewToggle(grid, onToggle = { grid = it })
+                    ReadCacheSortMenu(sort = sort, enabled = galleryIds.isNotEmpty() && !busy, onSort = { sort = it })
                     if (galleryIds.isNotEmpty()) {
                         GallerySelectionMenu(
                             enabled = !busy,
@@ -206,12 +221,12 @@ internal fun ReadCacheGalleryLayout(
                     TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
                 }
             }
-            galleries == null -> Box(modifier, contentAlignment = Alignment.Center) { CircularWavyProgressIndicator() }
-            galleries.isEmpty() -> Box(modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+            sortedGalleries == null -> Box(modifier, contentAlignment = Alignment.Center) { CircularWavyProgressIndicator() }
+            sortedGalleries.isEmpty() -> Box(modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.read_cache_gallery_empty))
             }
             else -> ReadCacheGalleryContent(
-                galleries = galleries,
+                galleries = sortedGalleries,
                 listThumbHeight = listThumbHeight,
                 grid = grid,
                 selected = selectedIds,
@@ -225,6 +240,56 @@ internal fun ReadCacheGalleryLayout(
                 },
                 modifier = modifier,
             )
+        }
+    }
+}
+
+internal enum class ReadCacheGallerySort(@param:StringRes val label: Int) {
+    Newest(R.string.read_cache_sort_newest),
+    Oldest(R.string.read_cache_sort_oldest),
+    TitleAscending(R.string.read_cache_sort_title_ascending),
+    TitleDescending(R.string.read_cache_sort_title_descending),
+    ;
+
+    fun order(galleries: List<ReadCachedGallery>, locale: Locale, title: (ReadCachedGallery) -> String): List<ReadCachedGallery> {
+        val newestFirst = compareByDescending<ReadCachedGallery> { it.latestWriteMillis }.thenByDescending { it.gid }
+        val comparator = when (this) {
+            Newest -> newestFirst
+            Oldest -> newestFirst.reversed()
+            TitleAscending, TitleDescending -> {
+                val byTitle = compareBy<ReadCachedGallery, String>(Collator.getInstance(locale), title)
+                (if (this == TitleAscending) byTitle else byTitle.reversed()).then(newestFirst)
+            }
+        }
+        return galleries.sortedWith(comparator)
+    }
+}
+
+@Composable
+private fun ReadCacheSortMenu(sort: ReadCacheGallerySort, enabled: Boolean, onSort: (ReadCacheGallerySort) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val label = stringResource(R.string.sort_by)
+    Box {
+        IconTooltip(label) {
+            IconButton(onClick = { expanded = true }, enabled = enabled, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = label)
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            ReadCacheGallerySort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(option.label)) },
+                    leadingIcon = {
+                        Box(Modifier.size(24.dp)) {
+                            if (option == sort) Icon(Icons.Default.Check, contentDescription = null)
+                        }
+                    },
+                    onClick = {
+                        expanded = false
+                        onSort(option)
+                    },
+                )
+            }
         }
     }
 }
@@ -335,6 +400,10 @@ private fun ReadCacheGalleryContent(
     }
 }
 
+private fun ReadCachedGallery.displayTitle(context: Context): String = info?.takeIf {
+    !it.title.isNullOrBlank() || !it.titleJpn.isNullOrBlank()
+}?.let { EhUtils.getSuitableTitle(it) } ?: context.getString(R.string.read_cache_gallery_gid, gid)
+
 @Composable
 private fun ReadCachedGalleryItem(
     gallery: ReadCachedGallery,
@@ -345,12 +414,7 @@ private fun ReadCachedGalleryItem(
     onLongClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val info = gallery.info
-    val title = if (info != null && (!info.title.isNullOrBlank() || !info.titleJpn.isNullOrBlank())) {
-        EhUtils.getSuitableTitle(info)
-    } else {
-        stringResource(R.string.read_cache_gallery_gid, gallery.gid)
-    }
+    val title = gallery.displayTitle(context)
     val details = stringResource(R.string.read_cache_gallery_details, gallery.cachedPages, Formatter.formatShortFileSize(context, gallery.bytes))
     val date = remember(context, gallery.latestWriteMillis) { formatReadCacheTime(context, gallery.latestWriteMillis) }
     val selectionSemantics = Modifier.semantics {

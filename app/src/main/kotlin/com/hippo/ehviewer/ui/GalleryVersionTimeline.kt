@@ -173,15 +173,19 @@ internal fun GalleryVersionTimelineNode(
                             )
                         }
                         GalleryInfoTitle(stringResource(R.string.key_title), GalleryInfoValue.text(node.title), url?.let { { onNavigate(it) } })
-                        GalleryInfoGrid(columns = 2, columnGap = 8.dp) {
-                            val gid = GalleryInfoValue(node.ref.gid.takeIf { it > 0 }?.toString())
-                            GalleryInfoCompactValue(stringResource(R.string.key_gid), gid, { onCopy(gid.raw) })
-                            val posted = GalleryInfoValue.text(node.posted)
-                            GalleryInfoCompactValue(stringResource(R.string.key_posted), posted, icon = Icons.Default.Schedule)
-                            val pages = GalleryInfoValue.number(node.pages)
-                            GalleryInfoCompactValue(stringResource(R.string.key_pages), pages, icon = Icons.AutoMirrored.Default.MenuBook)
-                            val size = node.sizeText?.let(GalleryInfoValue::text) ?: GalleryInfoValue.bytes(node.fileSizeBytes)
-                            GalleryInfoCompactValue(stringResource(R.string.key_size), size, icon = Icons.Default.DataUsage)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val gid = GalleryInfoValue(node.ref.gid.takeIf { it > 0 }?.toString())
+                                GalleryInfoCompactValue(stringResource(R.string.key_gid), gid, { onCopy(gid.raw) }, Modifier.weight(0.4f))
+                                val posted = GalleryInfoValue.text(node.posted)
+                                GalleryInfoCompactValue(stringResource(R.string.key_posted), posted, modifier = Modifier.weight(0.6f), icon = Icons.Default.Schedule)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                val pages = GalleryInfoValue.number(node.pages)
+                                GalleryInfoCompactValue(stringResource(R.string.key_pages), pages, modifier = Modifier.weight(0.4f), icon = Icons.AutoMirrored.Default.MenuBook)
+                                val size = node.sizeText?.let(GalleryInfoValue::text) ?: GalleryInfoValue.bytes(node.fileSizeBytes)
+                                GalleryInfoCompactValue(stringResource(R.string.key_size), size, modifier = Modifier.weight(0.6f), icon = Icons.Default.DataUsage)
+                            }
                         }
                     }
                 }

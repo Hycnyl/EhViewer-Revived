@@ -678,6 +678,10 @@
     <string name="read_cache_gallery_selected">已选 %1$d 部</string>
     <string name="read_cache_gallery_confirm">清理选中的 %1$d 部画廊的页面缓存？</string>
     <string name="read_cache_gallery_empty">暂无可识别的缓存画廊</string>
+    <string name="read_cache_sort_newest">时间 · 最新优先</string>
+    <string name="read_cache_sort_oldest">时间 · 最早优先</string>
+    <string name="read_cache_sort_title_ascending">标题 · 升序</string>
+    <string name="read_cache_sort_title_descending">标题 · 降序</string>
     <string name="read_cache_gallery_load_failed">无法读取缓存画廊。</string>
     <string name="read_cache_cleanup_action">清理</string>
     <string name="read_cache_cleanup_running">清理中…</string>
@@ -838,7 +842,7 @@
     <string name="combined_start_current">使用当前搜索条件</string>
     <string name="combined_start_blank">新建空白组合</string>
     <string name="combined_saved_empty">点「＋」新建搜索组合。</string>
-    <string name="combined_help">从当前搜索或空白新建。选择条件区域后，可从收藏或词库添加标签。点击已保存的组合可搜索，也可用更多菜单编辑或复制。</string>
+    <string name="combined_help">以图形化方式构建搜索表达式。\n\n条件用空格分隔，普通条件必须全部满足。每个备选条件前加 ~，如 ~language:english ~language:chinese。每个排除条件前加 -。\n\n用命名空间限定标签，如 other:\"full color$\"。引号把多个词合成一项，末尾的 $ 要求精确匹配。通常最多 200 字符、5 项包含、10 项排除。\n\n可在表达式框中手动输入。title:\"space story\" 只查标题。没有前缀的 \"space story\" 在标题或标签中查短语。直接输入 space 也会同时查两者。tag: 可查所有命名空间的标签，uploader: 可按上传者查找。</string>
     <string name="combined_required">必须包含全部</string>
     <string name="combined_any">至少包含一项</string>
     <string name="combined_excluded">排除以下条件</string>

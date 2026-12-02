@@ -551,6 +551,10 @@
     <string name="read_cache_gallery_selected">已選 %1$d 部</string>
     <string name="read_cache_gallery_confirm">清理所選 %1$d 部畫廊的頁面快取？</string>
     <string name="read_cache_gallery_empty">暫無可識別的快取畫廊</string>
+    <string name="read_cache_sort_newest">時間 · 最新優先</string>
+    <string name="read_cache_sort_oldest">時間 · 最早優先</string>
+    <string name="read_cache_sort_title_ascending">標題 · 升序</string>
+    <string name="read_cache_sort_title_descending">標題 · 降序</string>
     <string name="read_cache_gallery_load_failed">未能讀取快取畫廊。</string>
     <string name="read_cache_cleanup_action">清理</string>
     <string name="read_cache_cleanup_running">清理中…</string>
@@ -701,7 +705,7 @@
     <string name="combined_start_current">使用目前的搜尋條件</string>
     <string name="combined_start_blank">新增空白組合</string>
     <string name="combined_saved_empty">點「＋」新增搜尋組合。</string>
-    <string name="combined_help">從目前的搜尋或空白組合開始。選擇條件區域後，可從收藏或詞庫新增標籤。點選已儲存的組合可搜尋，也可用更多選單編輯或複製。</string>
+    <string name="combined_help">以圖形化方式建立搜尋運算式。\n\n條件以空格分隔，一般條件須全部符合。每個備選條件前加 ~，例如 ~language:english ~language:chinese。每個排除條件前加 -。\n\n以命名空間限定標籤，例如 other:\"full color$\"。引號把多個詞合成一項，結尾的 $ 要求完全配對。通常最多 200 字元、5 項包含、10 項排除。\n\n可在運算式欄手動輸入。title:\"space story\" 只查標題。沒有前綴的 \"space story\" 在標題或標籤中查詞組。直接輸入 space 亦會搜尋兩者。tag: 可查所有命名空間的標籤，uploader: 可按上載者搜尋。</string>
     <string name="combined_required">必須包含全部</string>
     <string name="combined_any">至少包含一項</string>
     <string name="combined_excluded">排除以下條件</string>

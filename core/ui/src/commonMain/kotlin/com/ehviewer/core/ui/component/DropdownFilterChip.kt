@@ -21,24 +21,27 @@ fun DropdownFilterChip(
     selectedItemIndex: Int,
     onSelectedItemIndexChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val expanded = enabled && menuOpen
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { menuOpen = it }, modifier = modifier) {
         FilterChip(
             selected = selectedItemIndex != 0,
             onClick = {},
             label = {
                 Text(text = if (selectedItemIndex == 0) label else menuItems[selectedItemIndex])
             },
-            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled),
+            enabled = enabled,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, matchAnchorWidth = false) {
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { menuOpen = false }, matchAnchorWidth = false) {
             menuItems.forEachIndexed { index, item ->
                 DropdownMenuItem(
                     text = { Text(text = item) },
                     onClick = {
-                        expanded = false
+                        menuOpen = false
                         onSelectedItemIndexChange(index)
                     },
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
