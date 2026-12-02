@@ -12,7 +12,7 @@
 ## 基线与发布
 
 - 功能源自 `Hycnyl/EhViewer` 的 `v1.17.8`，对应清理后的提交 `92923877ef671e33aa56f69688daa46af6e59ec6`；新仓库独立起始，不继承旧 Git 历史。四种语言 README 继承旧仓库最新的用户文档与完整素材引用，保留 LICENSE、NOTICE 和源码版权说明。
-- 应用名保持 `EhViewer`，正式包名保持 `moe.hycnyl.ehviewer`。本轮源码版本为 `1.17.30` / `180105`，最新正式版为 `1.17.29` / `180104`，接续旧版 `1.17.8` / `180083` 和 `1.17.9` / `180084`。后续沿用版本体系，版本码递增。
+- 应用名保持 `EhViewer`，正式包名保持 `moe.hycnyl.ehviewer`。当前正式版本为 `1.17.30` / `180105`，上个正式版为 `1.17.29` / `180104`，接续旧版 `1.17.8` / `180083` 和 `1.17.9` / `180084`。后续沿用版本体系，版本码递增。
 - 任何实际影响用户的改动完成后，除非维护者明确禁止，都须提升 versionName/versionCode，使用 GitHub Actions 发布正式 Release；提供 universal、arm64-v8a、armeabi-v7a、x86_64、x86 五种 APK，并附简短变更说明与 SHA-256 校验和。不得使用 `[skip ci]` 绕过这条规则。
 - README 保持简洁，变更通常只在“变更”章节简要记录；允许修正仓库链接、安装要求和迁移说明。不得随意重写其余内容或丢失截图、素材和致谢。
 - 单轮只改一个目标不是硬性限制。缓存导出、下载恢复和归档格式继承 1.17.8 的当前行为，维护者没有将其固化为不可修改的长期规则。
@@ -93,22 +93,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 以 1.17.29 为基线，调整收藏标签操作和侧栏叠层。构建器高度统一缩至原上限的 75%，表达式纳入内容滚动。
-- 已核对 EHWiki 的普通、OR、排除及弱标签语义。校验只阻止可确定的标签冲突，直接搜索复用构建器的查询和校验逻辑。
-- 开发分支为 `feature/combined-search-layers-1.17.30`。计划验证暗色纯黑、手机点击空白关闭、搜索结果与无效状态后发布 1.17.30。
-- 已完成侧栏底色、收藏标签按钮、同源直接搜索、弹窗叠层与表达式滚动。加入确定冲突校验和 OR、弱标签回归用例，开始候选编译。
-- [候选编译及表达式回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882137530) 已通过。Spotless 无改动，数据库结构对照通过。
-- [定向 Android 验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882486691) 在同一份应用源码运行，开始标准正式五包构建。
-- 复核站点的短词自动合并规则后，进一步将阻断范围限定为明确的标签搜索（含 `tag:` 和 `$` 精确匹配）。最终源码候选进入常设校验与构建。
-- [最终源码校验](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882891532) 通过，覆盖确定冲突、仍有有效 OR 条件、弱标签以及站点可能合并的未限定短词。正式构建从 `28a9ad05224dc66969a7186833447b4f5a562c87` 采集 Baseline Profile。[五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882891732)
-- [首次设备检查](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882486691) 确认从空白、当前搜索和编辑入口打开构建器均保留自己的侧栏，缩短后的弹窗可以点击空白关闭。
-- 纯黑氛围主题截图显示分页处仍有色差。分页容器改为透明，由侧栏统一绘制底色。最终 APK 将按此源码重新验证。
-- [最终源码专项验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884047741) 和 [Android 实际界面验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884149177) 均通过。纯黑氛围主题验证了分页与侧栏同底色、标签的中性底色。四类侧栏入口、点空白、选择保留、表达式滚动和快速搜索的有效/红色禁用状态已核对。
-- 发布源码固定为 `e037331d3f939c5749c6f23e94f097fdd8696aa6`。等待 [标准五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884047772)。复用同一候选 APK 补测搜索栏入口和横屏短窗。
-- [搜索栏入口和横屏](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46886067842) 验证通过。保持同样的缩短比例，横竖屏均可点空白关闭，旋转后保留草稿。定向设备验收已完成。
-- 本轮正式构建已经重新生成 Baseline Profile，Pager 与 Webtoon 覆盖检查通过。开始组装五种 APK。
-- [正式五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46884047772) 已通过，未签名 Artifact `15607674571` 与其 SHA-256 已核对。正在使用现有正式证书签名。
-- [正式签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46891165783) 已通过，复核五包证书和 V2/V3 签名，已清理临时签名材料。[标准发布](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46891334382) 正在检查安装与升级。
