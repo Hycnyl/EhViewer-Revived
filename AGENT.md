@@ -103,3 +103,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - [候选编译及表达式回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882137530) 已通过。Spotless 无改动，数据库结构对照通过。
 - [定向 Android 验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882486691) 在同一份应用源码运行，开始标准正式五包构建。
 - 复核站点的短词自动合并规则后，进一步将阻断范围限定为明确的标签搜索（含 `tag:` 和 `$` 精确匹配）。最终源码候选进入常设校验与构建。
+- [最终源码校验](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882891532) 通过，覆盖确定冲突、仍有有效 OR 条件、弱标签以及站点可能合并的未限定短词。正式构建从 `28a9ad05224dc66969a7186833447b4f5a562c87` 采集 Baseline Profile。[五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882891732)
