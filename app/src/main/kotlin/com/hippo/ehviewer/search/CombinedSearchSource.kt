@@ -55,12 +55,12 @@ internal val ListUrlBuilder.combinedCategory
 internal fun combinedSearchUrl(
     mode: Int,
     query: SearchExpression,
-    category: Int,
-    language: Int,
-    advanced: Int,
-    rating: Int,
-    pageFrom: Int,
-    pageTo: Int,
+    category: Int = EhUtils.ALL_CATEGORY,
+    language: Int = -1,
+    advanced: Int = 0,
+    rating: Int = 0,
+    pageFrom: Int = 0,
+    pageTo: Int = 0,
 ): ListUrlBuilder = ListUrlBuilder(
     mode = if (mode == MODE_SUBSCRIPTION) MODE_SUBSCRIPTION else MODE_NORMAL,
     category = category,

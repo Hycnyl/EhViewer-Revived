@@ -448,6 +448,7 @@
     <string name="combined_saved">Búsquedas guardadas</string>
     <string name="combined_favorite_tags">Etiquetas favoritas</string>
     <string name="combined_save">Guardar combinación</string>
+    <string name="combined_error_tag_conflict">Una exclusión impide que se cumpla una condición de etiqueta.</string>
     <string name="combined_run">Buscar ahora</string>
     <string name="combined_expression_hint">Palabras clave o expresión de búsqueda en inglés</string>
     <string name="combined_select_category">Selecciona al menos una categoría de galería.</string>

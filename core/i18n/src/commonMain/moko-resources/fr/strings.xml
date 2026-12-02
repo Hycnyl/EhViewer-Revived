@@ -472,6 +472,7 @@
     <string name="combined_saved">Recherches enregistrées</string>
     <string name="combined_favorite_tags">Tags favoris</string>
     <string name="combined_save">Enregistrer la combinaison</string>
+    <string name="combined_error_tag_conflict">Une exclusion empêche une condition de correspondre aux tags.</string>
     <string name="combined_run">Rechercher</string>
     <string name="combined_expression_hint">Mots-clés ou expression de recherche en anglais</string>
     <string name="combined_select_category">Sélectionnez au moins une catégorie de galerie.</string>

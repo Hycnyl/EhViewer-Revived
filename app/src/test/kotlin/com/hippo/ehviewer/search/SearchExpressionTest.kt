@@ -72,6 +72,33 @@ class SearchExpressionTest {
     }
 
     @Test
+    fun exclusionsRejectRequiredTagsAndFullyExcludedAlternatives() {
+        fun problems(query: String) = SearchExpression.parse(query).validate()
+        assertEquals(listOf(SearchProblem.TagConflict), problems("o:\"Full Color$\" -other:full_color$"))
+        assertEquals(listOf(SearchProblem.TagConflict), problems("p:\"Demo Tag$\" -series:demo"))
+        assertEquals(listOf(SearchProblem.TagConflict), problems("o:\"blue berry$\" -tag:berry"))
+        assertEquals(listOf(SearchProblem.TagConflict), problems("~o:demo$ ~a:sample$ -other:demo$ -artist:sample$"))
+        assertEquals(listOf(SearchProblem.TagConflict), problems("~o:demo$ -o:demo$"))
+        assertTrue(problems("~o:demo$ ~a:sample$ -o:demo$").isEmpty())
+        assertTrue(problems("p:demo -series:demo$").isEmpty())
+        assertTrue(problems("tag:demo$ -artist:demo$").isEmpty())
+        assertTrue(problems("artist:demo$ -o:demo$").isEmpty())
+        assertTrue(problems("weak:artist:demo$ -a:demo$").isEmpty())
+        assertTrue(problems("title:demo -o:demo$").isEmpty())
+    }
+
+    @Test
+    fun tagSelectionDefaultsUseAllCategoriesAndKeepTheSubscriptionRoute() {
+        val query = SearchExpression.parse("o:\"full color$\" parody:sample$")
+        val fromWatched = combinedSearchUrl(MODE_SUBSCRIPTION, query)
+        assertEquals(MODE_SUBSCRIPTION, fromWatched.mode)
+        assertEquals(EhUtils.ALL_CATEGORY, fromWatched.category)
+        assertEquals(query.text, fromWatched.keyword)
+        assertEquals(-1, fromWatched.language)
+        assertEquals(MODE_NORMAL, combinedSearchUrl(MODE_TAG, query).mode)
+    }
+
+    @Test
     fun tagScenesConvertToTextSearchAndLanguageIsCaptured() {
         val tag = ListUrlBuilder(MODE_TAG, mKeyword = "other:full color")
         val query = SearchExpression.parse(tag.expression().text + " ~l:english$ ~lang:japanese$")

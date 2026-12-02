@@ -229,6 +229,13 @@ fun AnimatedVisibilityScope.GalleryListScreen(
     val combinedTarget by combinedSearchFocus.collectAsState()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val sideSheet = LocalSideSheetState.current
+
+    fun runCombinedSearch(builder: ListUrlBuilder) {
+        finishBuilder()
+        if (!sideSheet.isClosed) launch { sideSheet.close() }
+        navigate(builder.asDst())
+    }
+
     LaunchedEffect(combinedTarget, lifecycle) {
         if (combinedTarget != null && lifecycle == Lifecycle.State.RESUMED) {
             if (isTopList) {
@@ -267,12 +274,8 @@ fun AnimatedVisibilityScope.GalleryListScreen(
             CombinedSearchSheet(
                 drawerOpen = sheetState.isOpen,
                 current = ::combinedSearchSource,
-                onOpenBuilder = { source ->
-                    launch {
-                        sheetState.close()
-                        openBuilder(source)
-                    }
-                },
+                onOpenBuilder = ::openBuilder,
+                onSearch = ::runCombinedSearch,
                 editingSource = { item ->
                     CombinedSearchSource(
                         filters = item.toListUrlBuilder(languageFilter),
@@ -342,10 +345,7 @@ fun AnimatedVisibilityScope.GalleryListScreen(
         CombinedSearchBuilderDialog(
             source,
             onDismiss = { combinedDraft = null },
-            onRun = { builder ->
-                finishBuilder()
-                navigate(builder.asDst())
-            },
+            onRun = ::runCombinedSearch,
             onSaved = { id ->
                 finishBuilder()
                 combinedSearchFocus.value = id

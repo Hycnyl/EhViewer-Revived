@@ -56,7 +56,7 @@
 ### Combined search and favorite tags
 
 - Tap the search bar to reveal **Build a search**, or use **+** in the **Combined search** side panel. Enter keywords or paste an English search expression at the top. Choose **Match all**, **Match any**, or **Exclude these** to add tags. **Search now** runs the draft. **Save combination** asks for a name.
-- Long-press a tag in gallery details to favorite it, or look it up in the **Favorite tags** tab. That tab has its own JSON import and export. Saved searches travel with the regular database backup.
+- Long-press a tag in gallery details to favorite it, or look it up in the **Favorite tags** tab. That tab has its own JSON import and export. Saved searches travel with the regular database backup. Select tags in the side panel to open the builder in place or search for all selected tags immediately.
 - Tap a saved search to run it. Its menu lets you edit the conditions, rename the combination, or copy its expression. The editor also offers **Save as new**. [E-Hentai search syntax](https://ehwiki.org/wiki/Gallery_Searching)
 
 ### Export cached pages

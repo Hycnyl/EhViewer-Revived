@@ -779,7 +779,6 @@
     <string name="combined_export_failed">無法儲存標籤收藏檔案。</string>
     <string name="combined_remove_favorites_confirm">取消收藏所選取的 %1$d 個標籤？</string>
     <string name="combined_use_selected">組合所選（%1$d）</string>
-    <string name="combined_error_selected">每次最多選取 15 個標籤進行組合。</string>
     <string name="combined_new">新增搜尋組合</string>
     <string name="combined_start_current">使用目前的搜尋條件</string>
     <string name="combined_start_blank">新增空白組合</string>
@@ -798,6 +797,7 @@
     <string name="combined_expression">搜尋運算式</string>
     <string name="combined_paste_expression">貼上搜尋運算式</string>
     <string name="combined_copy_expression">複製搜尋運算式</string>
+    <string name="combined_error_tag_conflict">包含與排除的標籤條件衝突。</string>
     <string name="combined_run">快速搜尋</string>
     <string name="combined_save">儲存組合</string>
     <string name="combined_save_copy">另存為新組合</string>

@@ -35,6 +35,7 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -326,6 +327,11 @@ private fun TagCatalogItem(
             onClick = { onChoose(tag) },
             enabled = tag.searchable,
             modifier = Modifier.weight(1f),
+            colors = FilterChipDefaults.filterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+            border = null,
             label = {
                 Column(Modifier.padding(vertical = 4.dp)) {
                     Text(tag.displayName(translate))

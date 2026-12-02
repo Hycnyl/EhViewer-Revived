@@ -400,6 +400,7 @@
     <string name="combined_saved">Gespeicherte Suchen</string>
     <string name="combined_favorite_tags">Favorisierte Tags</string>
     <string name="combined_save">Kombination speichern</string>
+    <string name="combined_error_tag_conflict">Ein Ausschluss verhindert die Übereinstimmung mit einer Tag-Bedingung.</string>
     <string name="combined_run">Jetzt suchen</string>
     <string name="combined_expression_hint">Suchbegriffe oder englischer Suchausdruck</string>
     <string name="combined_select_category">Wähle mindestens eine Galeriekategorie.</string>

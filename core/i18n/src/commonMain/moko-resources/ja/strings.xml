@@ -786,7 +786,6 @@
     <string name="combined_export_failed">お気に入りタグのファイルを保存できませんでした。</string>
     <string name="combined_remove_favorites_confirm">選択した %1$d 件のタグをお気に入りから外しますか？</string>
     <string name="combined_use_selected">選択したタグを組み合わせる（%1$d）</string>
-    <string name="combined_error_selected">組み合わせに選べるタグは 15 件までです。</string>
     <string name="combined_new">新しい組み合わせ</string>
     <string name="combined_start_current">現在の検索条件を使う</string>
     <string name="combined_start_blank">空の条件から作成</string>
@@ -805,6 +804,7 @@
     <string name="combined_expression">検索式</string>
     <string name="combined_paste_expression">検索式を貼り付け</string>
     <string name="combined_copy_expression">検索式をコピー</string>
+    <string name="combined_error_tag_conflict">含めるタグと除外するタグの条件が重複しています。</string>
     <string name="combined_run">すぐに検索</string>
     <string name="combined_save">組み合わせを保存</string>
     <string name="combined_save_copy">別の組み合わせとして保存</string>

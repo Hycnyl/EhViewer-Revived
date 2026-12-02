@@ -272,6 +272,7 @@
     <string name="combined_saved">Lagrede søk</string>
     <string name="combined_favorite_tags">Favorittmerker</string>
     <string name="combined_save">Lagre kombinasjon</string>
+    <string name="combined_error_tag_conflict">En utelukkelse gjør at en taggbetingelse ikke kan oppfylles.</string>
     <string name="combined_run">Søk nå</string>
     <string name="combined_expression_hint">Søkeord eller et engelsk søkeuttrykk</string>
     <string name="combined_select_category">Velg minst én gallerikategori.</string>

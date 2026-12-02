@@ -23,6 +23,9 @@ private val namespaceNames = buildMap {
 
 internal fun searchNamespace(value: String): TagNamespace? = namespaceNames[value.lowercase(Locale.ROOT)]
 
+private val tagSpaces = Regex("\\s+")
+private fun String.normalizedTagName() = trim().replace('_', ' ').replace(tagSpaces, " ").lowercase(Locale.ROOT)
+
 @Serializable
 @ConsistentCopyVisibility
 internal data class TagIdentity private constructor(val namespace: String, val name: String) {
@@ -38,7 +41,7 @@ internal data class TagIdentity private constructor(val namespace: String, val n
         fun from(namespace: String, name: String): TagIdentity? {
             val resolved = searchNamespace(namespace.trim()) ?: return null
             if (name.any { it.isISOControl() || it in "\"$*%" }) return null
-            val normalized = name.trim().replace('_', ' ').replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
+            val normalized = name.normalizedTagName()
             return normalized.takeIf { it.isNotBlank() }?.let { TagIdentity(resolved.value, it) }
         }
     }
@@ -91,7 +94,7 @@ internal data class SearchTerm(val raw: String) {
     val tagMatchTarget: Pair<TagNamespace?, String>?
         get() {
             if (namespace == null && qualifier.isNotEmpty() && qualifier != "tag") return null
-            val name = unquoted.trim().replace('_', ' ').lowercase(Locale.ROOT)
+            val name = unquoted.normalizedTagName()
             return name.takeIf { it.isNotEmpty() && it.none { c -> c in "\"*%$" } }?.let { namespace to it }
         }
 
@@ -120,6 +123,7 @@ internal enum class SearchProblem {
     WeakQualifier,
     InconsistentWeakOr,
     WeakAndActive,
+    TagConflict,
     FavoritesOnly,
     TemporaryTag,
 }
@@ -128,7 +132,8 @@ internal data class SearchExpression(val terms: List<SearchTerm> = emptyList()) 
     val text: String get() = terms.joinToString(" ") { it.raw }
 
     fun validate(allowFavoriteNotes: Boolean = false): List<SearchProblem> = buildList {
-        if (text.codePointCount(0, text.length) > MAX_SEARCH_CHARACTERS) add(SearchProblem.TooLong)
+        val length = text.let { it.codePointCount(0, it.length) }
+        if (length > MAX_SEARCH_CHARACTERS) add(SearchProblem.TooLong)
         if (terms.any { it.hasUnclosedQuote }) add(SearchProblem.UnclosedQuotes)
         if (terms.any { it.hasEmptyPayload }) add(SearchProblem.EmptyTerm)
         if (terms.any { it.hasInvalidOperator }) add(SearchProblem.InvalidOperators)
@@ -161,6 +166,34 @@ internal data class SearchExpression(val terms: List<SearchTerm> = emptyList()) 
         ) {
             add(SearchProblem.WeakAndActive)
         }
+        if (length <= MAX_SEARCH_CHARACTERS && hasTagConflict(alternatives)) add(SearchProblem.TagConflict)
+    }
+
+    private fun hasTagConflict(alternatives: List<SearchTerm>): Boolean {
+        val exclusions = terms.filter { it.placement == SearchPlacement.Excluded && !it.weak }.mapNotNull { term ->
+            val (namespace, name) = term.tagMatchTarget ?: return@mapNotNull null
+            Triple(namespace, name, term.match.exact)
+        }
+        if (exclusions.isEmpty()) return false
+
+        fun excluded(term: SearchTerm): Boolean {
+            // Plain keywords can also match titles. Weak tags have a separate power range.
+            val tagOnly = term.namespace != null || term.qualifier == "tag" || (term.qualifier.isEmpty() && term.match.exact)
+            if (!tagOnly || term.weak) return false
+            val (namespace, name) = term.tagMatchTarget ?: return false
+            return exclusions.any { (excludedNamespace, excludedName, exact) ->
+                if (excludedNamespace != null && excludedNamespace != namespace) {
+                    false
+                } else if (exact) {
+                    term.match.exact && name == excludedName
+                } else {
+                    name.startsWith(excludedName) || " $excludedName" in name
+                }
+            }
+        }
+
+        return terms.any { it.placement == SearchPlacement.Required && excluded(it) } ||
+            (alternatives.isNotEmpty() && alternatives.all(::excluded))
     }
 
     fun describe(joiner: String, describeTerm: (SearchTerm) -> String, alternatives: (List<String>) -> String, exclusion: (String) -> String): String {

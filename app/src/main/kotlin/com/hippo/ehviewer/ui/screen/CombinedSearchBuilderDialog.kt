@@ -213,17 +213,11 @@ internal fun CombinedSearchBuilderDialog(
         BoxWithConstraints(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
             val availableHeight = maxHeight
             Surface(
-                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().heightIn(max = minOf(availableHeight, 760.dp)),
+                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth().heightIn(max = minOf(availableHeight, 760.dp) * 0.75f),
                 shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
                 Column {
-                    SearchExpressionEditor(
-                        raw = raw,
-                        onChange = { raw = it },
-                        expression = query.text,
-                        problem = problem,
-                    )
                     CompactTagPicker(
                         favorites = favorites,
                         selected = selectedTags,
@@ -237,6 +231,14 @@ internal fun CombinedSearchBuilderDialog(
                         },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
+                        item("expression") {
+                            SearchExpressionEditor(
+                                raw = raw,
+                                onChange = { raw = it },
+                                expression = query.text,
+                                isError = problem != null,
+                            )
+                        }
                         item("filters") {
                             with(dialogs) {
                                 with(scope) {
@@ -283,6 +285,14 @@ internal fun CombinedSearchBuilderDialog(
                             }
                         }
                     }
+                    if (problem != null) {
+                        Text(
+                            text = stringResource(problem),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                     FlowRow(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -320,7 +330,7 @@ internal fun CombinedSearchBuilderDialog(
 
 @Composable
 context(_: Context)
-private fun SearchExpressionEditor(raw: String, onChange: (String) -> Unit, expression: String, @StringRes problem: Int?) {
+private fun SearchExpressionEditor(raw: String, onChange: (String) -> Unit, expression: String, isError: Boolean) {
     val context = LocalContext.current
     val compact = LocalConfiguration.current.screenHeightDp < 540
     val title = stringResource(R.string.combined_expression)
@@ -362,11 +372,8 @@ private fun SearchExpressionEditor(raw: String, onChange: (String) -> Unit, expr
             modifier = Modifier.fillMaxWidth(),
             maxLines = if (compact) 2 else 3,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-            isError = problem != null,
+            isError = isError,
         )
-        if (problem != null) {
-            Text(stringResource(problem), Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-        }
     }
 }
 
@@ -491,6 +498,7 @@ private val SearchProblem.message: Int
         SearchProblem.WeakQualifier -> R.string.combined_error_weak_qualifier
         SearchProblem.InconsistentWeakOr -> R.string.combined_error_weak_or
         SearchProblem.WeakAndActive -> R.string.combined_error_weak_active
+        SearchProblem.TagConflict -> R.string.combined_error_tag_conflict
         SearchProblem.FavoritesOnly -> R.string.combined_error_favnote
         SearchProblem.TemporaryTag -> R.string.combined_error_temp
     }

@@ -834,7 +834,6 @@
     <string name="combined_export_failed">无法保存标签收藏文件。</string>
     <string name="combined_remove_favorites_confirm">取消收藏所选的 %1$d 个标签？</string>
     <string name="combined_use_selected">组合所选（%1$d）</string>
-    <string name="combined_error_selected">每次最多选择 15 个标签进行组合。</string>
     <string name="combined_new">新建搜索组合</string>
     <string name="combined_start_current">使用当前搜索条件</string>
     <string name="combined_start_blank">新建空白组合</string>
@@ -853,6 +852,7 @@
     <string name="combined_expression">搜索表达式</string>
     <string name="combined_paste_expression">粘贴搜索表达式</string>
     <string name="combined_copy_expression">复制搜索表达式</string>
+    <string name="combined_error_tag_conflict">包含与排除的标签条件冲突。</string>
     <string name="combined_run">快速搜索</string>
     <string name="combined_save">保存组合</string>
     <string name="combined_save_copy">另存为新组合</string>

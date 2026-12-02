@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -27,7 +28,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Reorder
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DrawerDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -61,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.QuickSearch
@@ -86,6 +90,7 @@ import com.hippo.ehviewer.search.TagFavorites
 import com.hippo.ehviewer.search.TagIdentity
 import com.hippo.ehviewer.search.TagMatch
 import com.hippo.ehviewer.search.automaticallyNamed
+import com.hippo.ehviewer.search.combinedSearchUrl
 import com.hippo.ehviewer.search.renameSearch
 import com.hippo.ehviewer.ui.search.TagCatalogPane
 import com.hippo.ehviewer.ui.search.TagLibraryMenu
@@ -110,6 +115,7 @@ internal fun CombinedSearchSheet(
     onOpenBuilder: (CombinedSearchSource) -> Unit,
     editingSource: (QuickSearch) -> CombinedSearchSource,
     onRun: (QuickSearch) -> Unit,
+    onSearch: (ListUrlBuilder) -> Unit,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val focus by combinedSearchFocus.collectAsState()
@@ -169,7 +175,7 @@ internal fun CombinedSearchSheet(
                 }
             },
         )
-        PrimaryTabRow(selectedTabIndex = tab) {
+        PrimaryTabRow(selectedTabIndex = tab, containerColor = DrawerDefaults.modalContainerColor) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.combined_saved)) })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.combined_favorite_tags)) })
         }
@@ -180,11 +186,10 @@ internal fun CombinedSearchSheet(
                 onRun = onRun,
             )
         } else {
-            FavoriteTagsPanel { expression ->
-                val source = current()
-                val mode = if (source.filters.mode == ListUrlBuilder.MODE_SUBSCRIPTION) source.filters.mode else ListUrlBuilder.MODE_NORMAL
-                onOpenBuilder(CombinedSearchSource(ListUrlBuilder(mode = mode, mKeyword = expression.text)))
-            }
+            FavoriteTagsPanel(
+                onUse = { expression -> onOpenBuilder(CombinedSearchSource(combinedSearchUrl(current().filters.mode, expression))) },
+                onSearch = { expression -> onSearch(combinedSearchUrl(current().filters.mode, expression)) },
+            )
         }
     }
 }
@@ -359,39 +364,60 @@ private fun SavedCombinations(focus: Long?, onEdit: (QuickSearch) -> Unit, onRun
 
 @Composable
 context(_: CoroutineScope, _: DialogState, _: SnackbarHostState)
-private fun FavoriteTagsPanel(onUse: (SearchExpression) -> Unit) {
+private fun FavoriteTagsPanel(onUse: (SearchExpression) -> Unit, onSearch: (SearchExpression) -> Unit) {
     val favorites by TagFavorites.entries.collectAsState(emptyList())
     var selectedKeys by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val selected = remember(selectedKeys) { selectedKeys.mapNotNull(TagIdentity::from).toSet() }
     val favoriteKeys = favorites.mapTo(hashSetOf()) { it.tag }
     Column(Modifier.fillMaxSize()) {
         if (selected.isNotEmpty()) {
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton(
-                    onClick = {
-                        onUse(SearchExpression(selected.map { SearchTerm.forTag(it, SearchPlacement.Required, TagMatch.Exact) }))
-                    },
-                    enabled = selected.size <= 15,
-                ) { Text(stringResource(R.string.combined_use_selected, selected.size)) }
-                if (selected.all { it in favoriteKeys }) {
-                    TextButton(
-                        onClick = {
-                            launch {
-                                awaitConfirmationOrCancel(confirmText = R.string.combined_unfavorite_tag) {
-                                    Text(stringResource(R.string.combined_remove_favorites_confirm, selected.size))
+            val expression = remember(selected) { SearchExpression(selected.map { SearchTerm.forTag(it, SearchPlacement.Required, TagMatch.Exact) }) }
+            val canSearch = remember(expression) { expression.validate().isEmpty() }
+            val colors = MaterialTheme.colorScheme
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(
+                        onClick = { onUse(expression) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = padding,
+                        enabled = selected.size <= 15,
+                    ) {
+                        Text(stringResource(R.string.combined_use_selected, selected.size), textAlign = TextAlign.Center)
+                    }
+                    FilledTonalButton(
+                        onClick = { onSearch(expression) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = padding,
+                        enabled = canSearch,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            disabledContainerColor = colors.errorContainer,
+                            disabledContentColor = colors.onErrorContainer,
+                        ),
+                    ) { Text(stringResource(R.string.combined_run), textAlign = TextAlign.Center) }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (selected.all { it in favoriteKeys }) {
+                        TextButton(
+                            onClick = {
+                                launch {
+                                    awaitConfirmationOrCancel(confirmText = R.string.combined_unfavorite_tag) {
+                                        Text(stringResource(R.string.combined_remove_favorites_confirm, selected.size))
+                                    }
+                                    TagFavorites.remove(selected)
+                                    selectedKeys = emptyList()
                                 }
-                                TagFavorites.remove(selected)
-                                selectedKeys = emptyList()
-                            }
-                        },
-                    ) { Text(stringResource(R.string.combined_unfavorite_tag)) }
+                            },
+                        ) { Text(stringResource(R.string.combined_unfavorite_tag)) }
+                    }
+                    TextButton(onClick = { selectedKeys = emptyList() }) {
+                        Text(stringResource(R.string.read_cache_selection_cancel))
+                    }
                 }
-                TextButton(onClick = { selectedKeys = emptyList() }) {
-                    Text(stringResource(R.string.read_cache_selection_cancel))
-                }
-            }
-            if (selected.size > 15) {
-                Text(stringResource(R.string.combined_error_selected), modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
             }
         }
         TagCatalogPane(

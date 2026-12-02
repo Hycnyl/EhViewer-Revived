@@ -168,6 +168,7 @@
     <string name="combined_saved">Kayıtlı aramalar</string>
     <string name="combined_favorite_tags">Favori etiketler</string>
     <string name="combined_save">Birleşimi kaydet</string>
+    <string name="combined_error_tag_conflict">Bir dışlama, etiket koşulunun eşleşmesini engelliyor.</string>
     <string name="combined_run">Şimdi ara</string>
     <string name="combined_expression_hint">Anahtar kelimeler veya İngilizce arama ifadesi</string>
     <string name="combined_select_category">En az bir galeri kategorisi seçin.</string>

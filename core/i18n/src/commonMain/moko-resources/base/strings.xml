@@ -852,7 +852,6 @@
     <string name="combined_export_failed">Could not save the tag favorites file.</string>
     <string name="combined_remove_favorites_confirm">Remove %1$d selected tags from favorites?</string>
     <string name="combined_use_selected">Combine selected (%1$d)</string>
-    <string name="combined_error_selected">Select up to 15 tags to combine.</string>
     <string name="combined_new">New combination</string>
     <string name="combined_start_current">Start from current search</string>
     <string name="combined_start_blank">Start with an empty draft</string>
@@ -871,6 +870,7 @@
     <string name="combined_expression">Search expression</string>
     <string name="combined_paste_expression">Paste search expression</string>
     <string name="combined_copy_expression">Copy search expression</string>
+    <string name="combined_error_tag_conflict">An exclusion prevents a tag condition from matching.</string>
     <string name="combined_run">Search now</string>
     <string name="combined_save">Save combination</string>
     <string name="combined_save_copy">Save as new</string>
