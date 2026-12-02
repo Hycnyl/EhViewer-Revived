@@ -102,3 +102,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 已完成侧栏底色、收藏标签按钮、同源直接搜索、弹窗叠层与表达式滚动。加入确定冲突校验和 OR、弱标签回归用例，开始候选编译。
 - [候选编译及表达式回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882137530) 已通过。Spotless 无改动，数据库结构对照通过。
 - [定向 Android 验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882486691) 在同一份应用源码运行，开始标准正式五包构建。
+- 复核站点的短词自动合并规则后，进一步将阻断范围限定为明确的标签搜索（含 `tag:` 和 `$` 精确匹配）。最终源码候选进入常设校验与构建。

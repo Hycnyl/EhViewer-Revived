@@ -85,6 +85,8 @@ class SearchExpressionTest {
         assertTrue(problems("artist:demo$ -o:demo$").isEmpty())
         assertTrue(problems("weak:artist:demo$ -a:demo$").isEmpty())
         assertTrue(problems("title:demo -o:demo$").isEmpty())
+        assertTrue(problems("a:archive$ -a").isEmpty())
+        assertEquals(listOf(SearchProblem.TagConflict), problems("demo$ -tag:demo"))
     }
 
     @Test

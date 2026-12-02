@@ -110,6 +110,10 @@ internal data class SearchTerm(val raw: String) {
     }
 }
 
+// Unqualified keywords can match titles or be joined by the site's short-word rules.
+private val SearchTerm.explicitTagTarget: Pair<TagNamespace?, String>?
+    get() = tagMatchTarget?.takeIf { namespace != null || qualifier == "tag" || (qualifier.isEmpty() && match.exact) }
+
 internal enum class SearchProblem {
     UnclosedQuotes,
     EmptyTerm,
@@ -171,16 +175,14 @@ internal data class SearchExpression(val terms: List<SearchTerm> = emptyList()) 
 
     private fun hasTagConflict(alternatives: List<SearchTerm>): Boolean {
         val exclusions = terms.filter { it.placement == SearchPlacement.Excluded && !it.weak }.mapNotNull { term ->
-            val (namespace, name) = term.tagMatchTarget ?: return@mapNotNull null
+            val (namespace, name) = term.explicitTagTarget ?: return@mapNotNull null
             Triple(namespace, name, term.match.exact)
         }
         if (exclusions.isEmpty()) return false
 
         fun excluded(term: SearchTerm): Boolean {
-            // Plain keywords can also match titles. Weak tags have a separate power range.
-            val tagOnly = term.namespace != null || term.qualifier == "tag" || (term.qualifier.isEmpty() && term.match.exact)
-            if (!tagOnly || term.weak) return false
-            val (namespace, name) = term.tagMatchTarget ?: return false
+            if (term.weak) return false
+            val (namespace, name) = term.explicitTagTarget ?: return false
             return exclusions.any { (excludedNamespace, excludedName, exact) ->
                 if (excludedNamespace != null && excludedNamespace != namespace) {
                     false
