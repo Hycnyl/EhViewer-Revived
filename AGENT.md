@@ -100,3 +100,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 
 - 1.17.31 已核对 1.17.30 发布基线、搜索语言的提交方式与 EHWiki 搜索规范，已加入动态配色规则。
 - 正在调整版本链卡片、组合搜索和阅读缓存排序。下一步是定向编译、设备验证及签名发布。
+- 候选 `ea48b0832f0491a88153d832b71ce682439a93ca` 已完成界面与规则调整，并加入语言表达式、缓存排序和窄屏日期定向测试。暂存 [验证分支](https://github.com/Hycnyl/EhViewer-Revived/tree/delivery-1.17.31) 已发起测试。GitHub Actions 出现服务延迟，目前待作业启动。验证后合入主分支，完成五包构建、签名和发布。
