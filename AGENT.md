@@ -100,3 +100,5 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 已核对 EHWiki 的普通、OR、排除及弱标签语义。校验只阻止可确定的标签冲突，直接搜索复用构建器的查询和校验逻辑。
 - 开发分支为 `feature/combined-search-layers-1.17.30`。计划验证暗色纯黑、手机点击空白关闭、搜索结果与无效状态后发布 1.17.30。
 - 已完成侧栏底色、收藏标签按钮、同源直接搜索、弹窗叠层与表达式滚动。加入确定冲突校验和 OR、弱标签回归用例，开始候选编译。
+- [候选编译及表达式回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882137530) 已通过。Spotless 无改动，数据库结构对照通过。
+- [定向 Android 验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882486691) 在同一份应用源码运行，开始标准正式五包构建。
