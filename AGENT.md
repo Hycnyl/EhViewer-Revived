@@ -104,3 +104,5 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - [定向 Android 验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882486691) 在同一份应用源码运行，开始标准正式五包构建。
 - 复核站点的短词自动合并规则后，进一步将阻断范围限定为明确的标签搜索（含 `tag:` 和 `$` 精确匹配）。最终源码候选进入常设校验与构建。
 - [最终源码校验](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882891532) 通过，覆盖确定冲突、仍有有效 OR 条件、弱标签以及站点可能合并的未限定短词。正式构建从 `28a9ad05224dc66969a7186833447b4f5a562c87` 采集 Baseline Profile。[五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882891732)
+- [首次设备检查](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46882486691) 确认从空白、当前搜索和编辑入口打开构建器均保留自己的侧栏，缩短后的弹窗可以点击空白关闭。
+- 纯黑氛围主题截图显示分页处仍有色差。分页容器改为透明，由侧栏统一绘制底色。最终 APK 将按此源码重新验证。
