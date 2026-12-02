@@ -104,3 +104,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 已将 1.17.31 / 180106 候选合入主分支，与暂存验证并行等待 CI。正式发布前须确认构建、定向测试和设备验证均成功。
 - [暂存定向测试](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46942315593)通过，已同步格式化结果。Android 设备已验证帮助和空输入语言搜索，正在调整设备脚本的导航时序以完成其余验证。
 - [正式五包构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46947703262)、[组合搜索](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46947373287)、[阅读缓存](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46947373094)和[模拟器面板验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46947405503)均通过。已在 `5bb7800c9827946e2d2428a2c92bb90640313166` 发起 V2/V3 签名，源码固定为 `1e460fe5d0a9897908b9c21301b6b4ab375793ad`。下一步复核正式 Release 与公开附件，再清理本轮临时分支和记录。
+- [五包签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46964974377)成功，使用既有发布证书，私有材料已由签名作业清理。版本进入[发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46965182367)，待 API 26、33、36 验证和附件复核后清理临时分支。
