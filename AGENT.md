@@ -102,3 +102,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 正在调整版本链卡片、组合搜索和阅读缓存排序。下一步是定向编译、设备验证及签名发布。
 - 候选 `ea48b0832f0491a88153d832b71ce682439a93ca` 已完成界面与规则调整，并加入语言表达式、缓存排序和窄屏日期定向测试。暂存 [验证分支](https://github.com/Hycnyl/EhViewer-Revived/tree/delivery-1.17.31) 已发起测试。GitHub Actions 出现服务延迟，目前待作业启动。验证后合入主分支，完成五包构建、签名和发布。
 - 已将 1.17.31 / 180106 候选合入主分支，与暂存验证并行等待 CI。正式发布前须确认构建、定向测试和设备验证均成功。
+- [暂存定向测试](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/46942315593)通过，已同步格式化结果。Android 设备已验证帮助和空输入语言搜索，正在调整设备脚本的导航时序以完成其余验证。

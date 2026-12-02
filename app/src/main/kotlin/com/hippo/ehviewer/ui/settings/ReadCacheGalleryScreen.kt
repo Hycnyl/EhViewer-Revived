@@ -3,8 +3,8 @@ package com.hippo.ehviewer.ui.settings
 
 import android.content.Context
 import android.text.format.Formatter
-import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

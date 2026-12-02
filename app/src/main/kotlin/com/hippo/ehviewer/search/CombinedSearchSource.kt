@@ -66,8 +66,7 @@ internal val SearchExpression.filterLanguage: Int
         return term.tag?.let(filterLanguageTags::indexOf) ?: -1
     }
 
-internal fun SearchExpression.withoutSingleLanguageFilter(): SearchExpression =
-    if (filterLanguage < 0) this else copy(terms = terms.filterNot { it.namespace?.value == "language" })
+internal fun SearchExpression.withoutSingleLanguageFilter(): SearchExpression = if (filterLanguage < 0) this else copy(terms = terms.filterNot { it.namespace?.value == "language" })
 
 internal val ListUrlBuilder.combinedCategory
     get() = category.takeIf { it > 0 } ?: EhUtils.ALL_CATEGORY
