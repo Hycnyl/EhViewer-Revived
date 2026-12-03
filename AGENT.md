@@ -12,7 +12,7 @@
 ## 基线与发布
 
 - 功能源自 `Hycnyl/EhViewer` 的 `v1.17.8`，对应清理后的提交 `92923877ef671e33aa56f69688daa46af6e59ec6`；新仓库独立起始，不继承旧 Git 历史。四种语言 README 继承旧仓库最新的用户文档与完整素材引用，保留 LICENSE、NOTICE 和源码版权说明。
-- 应用名保持 `EhViewer`，正式包名保持 `moe.hycnyl.ehviewer`。当前正式版本为 `1.17.31` / `180106`，上个正式版为 `1.17.30` / `180105`，接续旧版 `1.17.8` / `180083` 和 `1.17.9` / `180084`。后续沿用版本体系，版本码递增。
+- 应用名保持 `EhViewer`，正式包名保持 `moe.hycnyl.ehviewer`。当前正式版本为 `1.17.32` / `180107`，上个正式版为 `1.17.31` / `180106`，接续旧版 `1.17.8` / `180083` 和 `1.17.9` / `180084`。后续沿用版本体系，版本码递增。
 - 任何实际影响用户的改动完成后，除非维护者明确禁止，都须提升 versionName/versionCode，使用 GitHub Actions 发布正式 Release；提供 universal、arm64-v8a、armeabi-v7a、x86_64、x86 五种 APK，并附简短变更说明与 SHA-256 校验和。不得使用 `[skip ci]` 绕过这条规则。
 - README 保持简洁，变更通常只在“变更”章节简要记录；允许修正仓库链接、安装要求和迁移说明。不得随意重写其余内容或丢失截图、素材和致谢。
 - 单轮只改一个目标不是硬性限制。缓存导出、下载恢复和归档格式继承 1.17.8 的当前行为，维护者没有将其固化为不可修改的长期规则。
@@ -95,12 +95,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 1.17.32 已定位构建器固定高度、语言菜单禁用和缓存列表同步排序的原因。正在实现可展开的半屏面板、独立语言筛选、保存进度图标与后台排序。完成后执行定向验证并发布五种签名 APK。
-- 已完成候选实现。定向验证将覆盖构建器的各个入口、半展开与全展开、语言的非破坏性合并、进度切换、缓存排序与勾选保留。
-- 定向编译确认进度比较处的 `language` 同名写入问题，已限定为查询副本的字段，避免重组冲掉语言菜单选择。
-- [定向回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011085857)和格式化检查通过，源码 `3c61f3319ff06cffb24aad39a6813207869da9c6` 已合入主分支。[构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011508577)复用最近正式版的 Baseline Profile 样本并针对本版重新编译，[Android 设备验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011085756)同期进行。成功后按常规流程签名、安装校验及发布。
-- 五包构建 `47011508577` 通过，未签名 Artifact 为 `15674868881`。主分支的[搜索检查](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011489023)和[缓存检查](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011489048)通过。[设备复测](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47013872870)复用同一源码的调试 APK，等手势与各语言入口的结果后签名。
-- [设备复测](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47013872870)验证把手、内容滑动、半屏与三个语言入口。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47014690713)成功，[正式验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47014823034)正在检查 APK 和覆盖安装，正式发布后清除临时分支及进度。
