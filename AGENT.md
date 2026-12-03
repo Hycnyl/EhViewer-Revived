@@ -101,3 +101,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 1.17.32 已定位构建器固定高度、语言菜单禁用和缓存列表同步排序的原因。正在实现可展开的半屏面板、独立语言筛选、保存进度图标与后台排序。完成后执行定向验证并发布五种签名 APK。
 - 已完成候选实现。定向验证将覆盖构建器的各个入口、半展开与全展开、语言的非破坏性合并、进度切换、缓存排序与勾选保留。
 - 定向编译确认进度比较处的 `language` 同名写入问题，已限定为查询副本的字段，避免重组冲掉语言菜单选择。
+- [定向回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011085857)和格式化检查通过，源码 `3c61f3319ff06cffb24aad39a6813207869da9c6` 已合入主分支。[构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011508577)复用最近正式版的 Baseline Profile 样本并针对本版重新编译，[Android 设备验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47011085756)同期进行。成功后按常规流程签名、安装校验及发布。
