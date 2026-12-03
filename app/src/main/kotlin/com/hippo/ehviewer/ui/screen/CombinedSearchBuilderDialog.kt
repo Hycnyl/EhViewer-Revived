@@ -168,7 +168,7 @@ internal fun CombinedSearchBuilderDialog(
         val comparable = if (result.mode in setOf(ListUrlBuilder.MODE_NORMAL, ListUrlBuilder.MODE_SUBSCRIPTION)) {
             result.copy().apply {
                 keyword = result.expression().withLanguage(result.language).text.ifBlank { null }
-                language = -1
+                this.language = -1
             }
         } else {
             result
