@@ -50,23 +50,15 @@ internal fun combinedSearchLanguageIndex(locale: Locale): Int {
     return if (extraTag != null) combinedSearchLanguageTags.indexOf(extraTag) else S_LANGS.indexOf(code.uppercase(Locale.ROOT))
 }
 
-internal val SearchExpression.acceptsLanguageFilter: Boolean
+internal val SearchExpression.acceptsDefaultLanguage: Boolean
     get() = terms.none { it.namespace?.value == "language" || it.qualifier == "gid" }
 
-internal fun SearchExpression.withLanguage(language: Int): SearchExpression {
-    if (!acceptsLanguageFilter) return this
+internal fun SearchExpression.withLanguage(language: Int, explicitlySelected: Boolean = false): SearchExpression {
     val tag = filterLanguageTags.getOrNull(language) ?: return this
+    if (!explicitlySelected && !acceptsDefaultLanguage) return this
+    if (terms.any { it.tag == tag && it.placement == SearchPlacement.Required && it.match == TagMatch.Exact }) return this
     return copy(terms = listOf(SearchTerm.forTag(tag, SearchPlacement.Required, TagMatch.Exact)) + terms)
 }
-
-internal val SearchExpression.filterLanguage: Int
-    get() {
-        val term = terms.singleOrNull { it.namespace?.value == "language" } ?: return -1
-        if (term.placement != SearchPlacement.Required || term.match != TagMatch.Exact) return -1
-        return term.tag?.let(filterLanguageTags::indexOf) ?: -1
-    }
-
-internal fun SearchExpression.withoutSingleLanguageFilter(): SearchExpression = if (filterLanguage < 0) this else copy(terms = terms.filterNot { it.namespace?.value == "language" })
 
 internal val ListUrlBuilder.combinedCategory
     get() = category.takeIf { it > 0 } ?: EhUtils.ALL_CATEGORY

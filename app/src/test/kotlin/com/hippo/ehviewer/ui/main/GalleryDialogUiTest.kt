@@ -14,9 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +32,7 @@ import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.parser.Limits
 import com.hippo.ehviewer.ui.GalleryVersionTimelineNode
 import com.hippo.ehviewer.ui.rememberGalleryVersionColumnWidth
+import com.hippo.ehviewer.ui.screen.SearchExpressionEditor
 import com.materialkolor.hct.Hct
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -132,6 +136,33 @@ class GalleryDialogUiTest {
         val result = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(posted, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(result) }
         assertEquals(1, result.single().lineCount)
+    }
+
+    @Test
+    fun saveProgressIsAnIconToggleBeforeCopyAndPaste() {
+        compose.setContent {
+            val context = LocalContext.current
+            var saveProgress by remember { mutableStateOf(false) }
+            MaterialTheme {
+                with(context) {
+                    SearchExpressionEditor(
+                        raw = "scenery",
+                        onChange = {},
+                        expression = "scenery",
+                        isError = false,
+                        saveProgress = saveProgress,
+                        onSaveProgressChange = { saveProgress = it },
+                    )
+                }
+            }
+        }
+
+        val progress = compose.onNodeWithContentDescription("Save progress").assertIsOff()
+        val copy = compose.onNodeWithContentDescription("Copy search expression")
+        val paste = compose.onNodeWithContentDescription("Paste search expression")
+        assertTrue(progress.fetchSemanticsNode().boundsInRoot.left < copy.fetchSemanticsNode().boundsInRoot.left)
+        assertTrue(copy.fetchSemanticsNode().boundsInRoot.left < paste.fetchSemanticsNode().boundsInRoot.left)
+        progress.performClick().assertIsOn()
     }
 
     @Test

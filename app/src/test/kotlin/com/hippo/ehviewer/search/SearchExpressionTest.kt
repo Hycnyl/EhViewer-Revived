@@ -157,14 +157,24 @@ class SearchExpressionTest {
         assertEquals("language:chinese$", url.toQuickSearch("").keyword)
         assertTrue(SearchExpression.parse("title:sample a:alice$ o:demo$ p:comic$ c:charlie$").withLanguage(chinese).validate().contains(SearchProblem.TooManyRequired))
 
-        val query = SearchExpression.parse("scenery l:chinese$ -other:sample$")
-        assertEquals(chinese, query.filterLanguage)
-        val noLanguage = query.withoutSingleLanguageFilter()
-        assertEquals("scenery -other:sample$", noLanguage.text)
-        assertTrue(noLanguage.acceptsLanguageFilter)
-        val multiple = SearchExpression.parse("~l:chinese$ ~l:japanese$")
-        assertFalse(multiple.acceptsLanguageFilter)
-        assertEquals(multiple, multiple.withoutSingleLanguageFilter().withLanguage(chinese))
+        val manual = SearchExpression.parse("~l:chinese$ ~lang:japanese$ -language:english$")
+        assertFalse(manual.acceptsDefaultLanguage)
+        assertEquals(manual, manual.withLanguage(chinese))
+        val picked = manual.withLanguage(chinese, explicitlySelected = true)
+        assertEquals("language:chinese$ " + manual.text, picked.text)
+        assertEquals(manual.terms, picked.terms.drop(1))
+        assertEquals(manual, manual.withLanguage(-1, explicitlySelected = true))
+    }
+
+    @Test
+    fun dropdownKeepsManualLanguageSpellingAndDoesNotDuplicateTheSameRequiredTag() {
+        val chinese = combinedSearchLanguageIndex(Locale.forLanguageTag("zh-HK"))
+        val japanese = combinedSearchLanguageIndex(Locale.JAPAN)
+        val manual = SearchExpression.parse("scenery lang:chinese$ -other:sample$")
+        assertEquals(manual, manual.withLanguage(chinese, explicitlySelected = true))
+        assertEquals("language:japanese$ " + manual.text, manual.withLanguage(japanese, explicitlySelected = true).text)
+        val excluded = SearchExpression.parse("-language:chinese$")
+        assertTrue(SearchProblem.TagConflict in excluded.withLanguage(chinese, explicitlySelected = true).validate())
     }
 
     @Test

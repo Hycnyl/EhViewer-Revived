@@ -71,7 +71,6 @@ fun SearchFilter(
     advancedOption: AdvancedSearchOption,
     onAdvancedOptionChange: (AdvancedSearchOption) -> Unit,
     languageTags: List<String> = S_LANG_TAGS.asList(),
-    languageEnabled: Boolean = true,
 ) = Column(modifier) {
     val animateItems by Settings.animateItems.collectAsState()
     fun isCategoryChecked(bit: Int) = category and bit != 0
@@ -119,7 +118,6 @@ fun SearchFilter(
             menuItems = languages,
             selectedItemIndex = language + 1,
             onSelectedItemIndexChange = { onLanguageChange(it - 1) },
-            enabled = languageEnabled,
         )
         val minRatingItems = stringArrayResource(id = com.hippo.ehviewer.R.array.search_min_rating)
         val minRatingStr = stringResource(id = R.string.search_sr)

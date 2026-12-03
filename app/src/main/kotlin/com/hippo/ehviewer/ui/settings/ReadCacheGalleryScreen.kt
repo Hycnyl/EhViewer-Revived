@@ -93,7 +93,9 @@ import com.ramcosta.composedestinations.annotation.RootGraph
 import com.ramcosta.composedestinations.navigation.DestinationsNavigator
 import java.text.Collator
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.tarsin.coroutines.runSuspendCatching
 
 @Destination<RootGraph>
@@ -152,8 +154,13 @@ internal fun ReadCacheGalleryLayout(
     val selecting = selectedIds.isNotEmpty()
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
-    val sortedGalleries = remember(galleries, sort, context, locale) {
-        galleries?.let { sort.order(it, locale) { gallery -> gallery.displayTitle(context) } }
+    val sorted = remember(galleries, sort, context, locale) { mutableStateOf<List<ReadCachedGallery>?>(null) }
+    LaunchedEffect(sorted) {
+        if (galleries != null) {
+            sorted.value = withContext(Dispatchers.Default) {
+                sort.order(galleries, locale) { it.displayTitle(context) }
+            }
+        }
     }
 
     fun clearSelected() {
@@ -214,6 +221,7 @@ internal fun ReadCacheGalleryLayout(
         },
     ) { padding ->
         val modifier = Modifier.fillMaxSize().padding(padding)
+        val sortedGalleries = sorted.value
         when {
             loadFailed -> Box(modifier.padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -12,6 +12,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -179,9 +181,10 @@ class ReadCacheCleanupTest {
         val last = compose.onNodeWithText("Gallery #300")
         first.performTouchInput { longClick() }
 
-        fun chooseSort(label: String) {
+        fun chooseSort(label: String, grid: Boolean = false) {
             compose.onNodeWithContentDescription("Sort by").performClick()
             compose.onNodeWithText(label).performClick()
+            waitForGallery(grid)
         }
 
         fun firstIsAboveLast(): Boolean = first.fetchSemanticsNode().boundsInRoot.top < last.fetchSemanticsNode().boundsInRoot.top
@@ -198,7 +201,7 @@ class ReadCacheCleanupTest {
         val firstCover = compose.onNodeWithContentDescription("Gallery #100").assertIsSelected()
         val lastCover = compose.onNodeWithContentDescription("Gallery #300")
         assertTrue(firstCover.fetchSemanticsNode().boundsInRoot.left > lastCover.fetchSemanticsNode().boundsInRoot.left)
-        chooseSort("Time · newest first")
+        chooseSort("Time · newest first", grid = true)
         assertTrue(firstCover.fetchSemanticsNode().boundsInRoot.left < lastCover.fetchSemanticsNode().boundsInRoot.left)
     }
 
@@ -234,6 +237,14 @@ class ReadCacheCleanupTest {
                     onClear = onClear,
                 )
             }
+        }
+        waitForGallery()
+    }
+
+    private fun waitForGallery(grid: Boolean = false) {
+        compose.waitUntil(timeoutMillis = 10_000) {
+            val nodes = if (grid) compose.onAllNodesWithContentDescription("Gallery #100") else compose.onAllNodesWithText("Gallery #100")
+            nodes.fetchSemanticsNodes().isNotEmpty()
         }
     }
 

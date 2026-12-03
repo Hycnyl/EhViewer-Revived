@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +20,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DoneAll
@@ -30,6 +31,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -51,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -60,7 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.ui.component.IconTooltip
-import com.ehviewer.core.ui.component.LabeledCheckbox
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
@@ -75,17 +77,15 @@ import com.hippo.ehviewer.search.SearchProblem
 import com.hippo.ehviewer.search.SearchTerm
 import com.hippo.ehviewer.search.TagFavorites
 import com.hippo.ehviewer.search.TagMatch
-import com.hippo.ehviewer.search.acceptsLanguageFilter
+import com.hippo.ehviewer.search.acceptsDefaultLanguage
 import com.hippo.ehviewer.search.automaticallyNamed
 import com.hippo.ehviewer.search.combinedCategory
 import com.hippo.ehviewer.search.combinedSearchLanguageIndex
 import com.hippo.ehviewer.search.combinedSearchLanguageTags
 import com.hippo.ehviewer.search.combinedSearchUrl
 import com.hippo.ehviewer.search.expression
-import com.hippo.ehviewer.search.filterLanguage
 import com.hippo.ehviewer.search.sameSearch
 import com.hippo.ehviewer.search.withLanguage
-import com.hippo.ehviewer.search.withoutSingleLanguageFilter
 import com.hippo.ehviewer.ui.main.AdvancedSearchOption
 import com.hippo.ehviewer.ui.main.SearchFilter
 import com.hippo.ehviewer.ui.search.CompactTagPicker
@@ -93,6 +93,7 @@ import com.hippo.ehviewer.ui.search.awaitCombinationName
 import com.hippo.ehviewer.ui.search.displayLabel
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.util.addTextToClipboard
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import moe.tarsin.coroutines.runSuspendCatching
@@ -121,7 +122,7 @@ internal fun CombinedSearchBuilderDialog(
         else -> combinedSearchLanguageIndex(configuration.locales[0])
     }
     var raw by rememberSaveable { mutableStateOf(initialQuery.text) }
-    var language by rememberSaveable { mutableIntStateOf(initialLanguage) }
+    var selectedLanguage by rememberSaveable { mutableStateOf<Int?>(null) }
     var category by rememberSaveable { mutableIntStateOf(initial.combinedCategory) }
     var advancedFlags by rememberSaveable { mutableIntStateOf(initial.advanceSearch.coerceAtLeast(0)) }
     var minimumRating by rememberSaveable { mutableIntStateOf(initial.minRating.coerceAtLeast(0)) }
@@ -134,8 +135,10 @@ internal fun CombinedSearchBuilderDialog(
     val showTranslations by Settings.showTagTranslations.collectAsState()
     val translate = showTranslations && EhTagDatabase.translatable
     val query = remember(raw) { SearchExpression.parse(raw) }
-    val effectiveQuery = remember(query, language) { query.withLanguage(language) }
-    val queryWithoutLanguage = remember(query) { query.withoutSingleLanguageFilter() }
+    val language = selectedLanguage ?: initialLanguage.takeIf { query.acceptsDefaultLanguage } ?: -1
+    val effectiveQuery = remember(query, language, selectedLanguage != null) {
+        query.withLanguage(language, explicitlySelected = selectedLanguage != null)
+    }
     val placement = SearchPlacement.entries[placementIndex]
     val placedTerms = query.terms.withIndex().filter { it.value.placement == placement }
     val selectedTags = placedTerms.mapNotNullTo(hashSetOf()) { it.value.tag }
@@ -149,7 +152,7 @@ internal fun CombinedSearchBuilderDialog(
         pageTo = lastPage,
     )
     val unchangedLegacy = source.savedId != null && !standardSearch &&
-        initialQuery == query && initialLanguage == language && initial.combinedCategory == category &&
+        initialQuery == effectiveQuery && initial.combinedCategory == category &&
         initial.advanceSearch.coerceAtLeast(0) == advancedFlags &&
         initial.minRating.coerceAtLeast(0) == minimumRating && initial.pageFrom.coerceAtLeast(0) == firstPage && initial.pageTo.coerceAtLeast(0) == lastPage
     val criteria = if (unchangedLegacy) initial.toQuickSearch("") else url.toQuickSearch("")
@@ -221,17 +224,25 @@ internal fun CombinedSearchBuilderDialog(
         }
     }
 
-    val windowHeight = configuration.screenHeightDp.dp
-    val sheetHeight = minOf(windowHeight * (if (windowHeight < 540.dp) 0.68f else 0.52f), 520.dp)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         sheetMaxWidth = 680.dp,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         val focusManager = LocalFocusManager.current
-        Box(Modifier.fillMaxWidth().height(sheetHeight)) {
-            Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().layout { measurable, constraints ->
+                    // Keep the sheet anchors at full height and lay out the footer in the visible area.
+                    val fullHeight = constraints.maxHeight
+                    val offset = runCatching { sheetState.requireOffset() }.getOrDefault(fullHeight.toFloat()).roundToInt()
+                    val visibleHeight = (fullHeight - offset).coerceIn(0, fullHeight)
+                    val content = measurable.measure(constraints.copy(minHeight = visibleHeight, maxHeight = visibleHeight))
+                    layout(content.width, fullHeight) { content.placeRelative(0, 0) }
+                },
+            ) {
                 CompactTagPicker(
                     favorites = favorites,
                     selected = selectedTags,
@@ -251,6 +262,8 @@ internal fun CombinedSearchBuilderDialog(
                             onChange = { raw = it },
                             expression = effectiveQuery.text,
                             isError = problem != null,
+                            saveProgress = saveProgress.takeIf { currentPosition != null },
+                            onSaveProgressChange = { saveProgress = it },
                         )
                     }
                     item("filters") {
@@ -259,13 +272,9 @@ internal fun CombinedSearchBuilderDialog(
                                 SearchFilter(
                                     category = category,
                                     onCategoryChange = { category = it },
-                                    language = if (query.acceptsLanguageFilter) language else query.filterLanguage,
-                                    onLanguageChange = {
-                                        language = it
-                                        if (queryWithoutLanguage != query) raw = queryWithoutLanguage.text
-                                    },
+                                    language = language,
+                                    onLanguageChange = { selectedLanguage = it },
                                     languageTags = combinedSearchLanguageTags,
-                                    languageEnabled = queryWithoutLanguage.acceptsLanguageFilter,
                                     advancedOption = AdvancedSearchOption(advancedFlags, minimumRating, firstPage, lastPage),
                                     onAdvancedOptionChange = {
                                         advancedFlags = it.advanceSearch
@@ -289,17 +298,6 @@ internal fun CombinedSearchBuilderDialog(
                                 for ((index, term) in placedTerms) {
                                     ConditionChip(term, term.displayLabel(context, translate), onChange = { changeTerm(index, it) })
                                 }
-                            }
-                        }
-                    }
-                    if (currentPosition != null) {
-                        item("progress") {
-                            Box(Modifier.padding(horizontal = 16.dp)) {
-                                LabeledCheckbox(
-                                    checked = saveProgress,
-                                    onCheckedChange = { saveProgress = it },
-                                    label = stringResource(R.string.save_progress),
-                                )
                             }
                         }
                     }
@@ -348,12 +346,31 @@ internal fun CombinedSearchBuilderDialog(
 
 @Composable
 context(_: Context)
-private fun SearchExpressionEditor(raw: String, onChange: (String) -> Unit, expression: String, isError: Boolean) {
+internal fun SearchExpressionEditor(
+    raw: String,
+    onChange: (String) -> Unit,
+    expression: String,
+    isError: Boolean,
+    saveProgress: Boolean?,
+    onSaveProgressChange: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val compact = LocalConfiguration.current.screenHeightDp < 540
     val title = stringResource(R.string.combined_expression)
     val actions: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (saveProgress != null) {
+                val label = stringResource(R.string.save_progress)
+                IconTooltip(label) {
+                    IconToggleButton(checked = saveProgress, onCheckedChange = onSaveProgressChange) {
+                        Icon(
+                            imageVector = if (saveProgress) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                            contentDescription = label,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
             val copy = stringResource(R.string.combined_copy_expression)
             IconTooltip(copy) {
                 IconButton(onClick = { addTextToClipboard(expression) }, enabled = expression.isNotBlank(), shapes = IconButtonDefaults.shapes()) {
