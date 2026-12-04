@@ -58,7 +58,6 @@ import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
-import com.hippo.ehviewer.download.downloadDir
 import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
@@ -126,53 +125,32 @@ suspend fun startDownload(forceDefault: Boolean, vararg galleryInfos: BaseGaller
     if (toAdd.isEmpty()) {
         return tip(R.string.added_to_download_list)
     }
-    var justStart = forceDefault
-    var label: String? = null
-    // Get default download label
-    if (!justStart && Settings.hasDefaultDownloadLabel) {
-        label = Settings.defaultDownloadLabel
-        justStart = label == null || DownloadManager.containLabel(label)
+    val label = selectNewDownloadLabel(forceDefault)
+    for (gi in toAdd) {
+        DownloadService.startDownload(gi, label)
     }
-    // If there is no other label, just use null label
-    if (!justStart && DownloadManager.labelList.isEmpty()) {
-        justStart = true
-        label = null
+    tip(R.string.added_to_download_list)
+}
+
+context(_: DialogState)
+internal suspend fun selectNewDownloadLabel(forceDefault: Boolean = false): String? {
+    if (forceDefault) return null
+    if (Settings.hasDefaultDownloadLabel) {
+        val default = Settings.defaultDownloadLabel
+        if (default == null || DownloadManager.containLabel(default)) return default
     }
-    if (justStart) {
-        // Got default label
-        for (gi in toAdd) {
-            DownloadService.startDownload(gi, label)
-        }
-        // Notify
-        tip(R.string.added_to_download_list)
-    } else {
-        // Let use chose label
-        val list = DownloadManager.labelList
-        val items = buildList {
-            add(string(R.string.default_download_label_name))
-            list.forEach {
-                add(it.label)
-            }
-        }
-        val (selected, checked) = awaitSelectItemWithCheckBox(
-            items,
-            title = R.string.download,
-            checkBoxText = R.string.remember_download_label,
-        )
-        val label1 = if (selected == 0) null else items[selected].takeIf { DownloadManager.containLabel(it) }
-        // Start download
-        for (gi in toAdd) {
-            DownloadService.startDownload(gi, label1)
-        }
-        // Save settings
-        if (checked) {
-            Settings.hasDefaultDownloadLabel = true
-            Settings.defaultDownloadLabel = label1
-        } else {
-            Settings.hasDefaultDownloadLabel = false
-        }
-        tip(R.string.added_to_download_list)
-    }
+    if (DownloadManager.labelList.isEmpty()) return null
+
+    val items = listOf(appCtx.getString(R.string.default_download_label_name)) + DownloadManager.labelList.map { it.label }
+    val (selected, checked) = awaitSelectItemWithCheckBox(
+        items,
+        title = R.string.download,
+        checkBoxText = R.string.remember_download_label,
+    )
+    val label = items[selected].takeIf { selected != 0 && DownloadManager.containLabel(it) }
+    Settings.hasDefaultDownloadLabel = checked
+    if (checked) Settings.defaultDownloadLabel = label
+    return label
 }
 
 context(_: DialogState)

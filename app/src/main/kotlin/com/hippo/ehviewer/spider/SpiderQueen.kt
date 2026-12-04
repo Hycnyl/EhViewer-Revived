@@ -122,7 +122,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                     index,
                     mFinishedPages.load(),
                     mDownloadedPages.load(),
-                    pageStates.size,
+                    downloadPageCount,
                 )
             }
         }
@@ -136,7 +136,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                     error,
                     mFinishedPages.load(),
                     mDownloadedPages.load(),
-                    pageStates.size,
+                    downloadPageCount,
                 )
             }
         }
@@ -149,7 +149,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                 it.onFinish(
                     mFinishedPages.load(),
                     mDownloadedPages.load(),
-                    if (this::pageStates.isInitialized) size else galleryInfo.pages,
+                    if (this::pageStates.isInitialized) downloadPageCount else galleryInfo.pages,
                     failed,
                 )
             }
@@ -176,6 +176,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     private var writtenDirectory: Path? = null
     private var writtenRevision = -1L
     private var sidecarDisabled = false
+    private var downloadPageCount = 0
 
     @Volatile
     private var downloadAttempt: Job? = null
@@ -185,7 +186,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
     fun startDownload() {
         val attempt = launch(start = CoroutineStart.LAZY) {
-            val failed = mFinishedPages.load() != size || spiderDen.archive(size)
+            val failed = mFinishedPages.load() != downloadPageCount || spiderDen.archive(downloadPageCount)
             writeSpiderInfoToLocal(checkSidecar = true)
             notifyAllPageDownloaded(coroutineContext.job, failed)
         }
@@ -282,7 +283,8 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             galleryInfo.pages
         }
         check(pages > 0)
-        pageStates = IntArray(pages)
+        downloadPageCount = pages
+        pageStates = IntArray(spiderDen.localReadingPageCount(pages))
         notifyGetPages(pages)
     }
 
@@ -310,6 +312,8 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
     val size
         get() = pageStates.size
+
+    fun isOfflinePage(index: Int) = index >= downloadPageCount
 
     val error: String?
         get() = null
@@ -468,6 +472,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         val completion = synchronized(mPageStateLock) {
             val oldState = pageStates[index]
             pageStates[index] = state
+            if (isOfflinePage(index)) return@synchronized null
             if (!isStateDone(oldState) && isStateDone(state)) {
                 mDownloadedPages.incrementAndFetch()
             } else if (isStateDone(oldState) && !isStateDone(state)) {
@@ -478,7 +483,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             } else if (oldState == STATE_FINISHED && state != STATE_FINISHED) {
                 mFinishedPages.decrementAndFetch()
             }
-            appliedAttempt?.takeIf { it === downloadAttempt && mDownloadedPages.load() == size }
+            appliedAttempt?.takeIf { it === downloadAttempt && mDownloadedPages.load() == downloadPageCount }
         }
 
         // Notify listeners
@@ -600,7 +605,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
         fun enterDownloadMode() = synchronized(jobs) {
             downloadWorkers = Job(this@SpiderQueen.coroutineContext.job)
-            for (index in pageStates.indices) {
+            for (index in 0 until downloadPageCount) {
                 if (getPageState(index) != STATE_FINISHED && jobs[index]?.isActive != true) {
                     doLaunchDownloadJob(index, false)
                 }
@@ -669,7 +674,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             val state = pageStates[index]
             if (!force && state == STATE_FINISHED) return notifyPageReady(index)
             val worker = synchronized(jobs) {
-                if (!isDownloadMode) doLaunchDownloadJob(index, force, orgImg)
+                if (!isDownloadMode || isOfflinePage(index)) doLaunchDownloadJob(index, force, orgImg)
                 jobs[index]
             }
             launch {
@@ -679,6 +684,10 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
 
         private suspend fun doInJob(index: Int, force: Boolean, orgImg: Boolean, skipHath: Boolean) {
+            if (isOfflinePage(index)) {
+                val state = if (spiderDen.hasLocalReadingPage(index)) STATE_FINISHED else STATE_FAILED
+                return updatePageState(index, state)
+            }
             suspend fun getPToken(index: Int): String? {
                 if (!isReady || index !in 0 until size) return null
                 return synchronized(spiderInfoLock) { spiderInfo.pTokenMap[index] }

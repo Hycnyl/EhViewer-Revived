@@ -933,4 +933,19 @@
     <string name="combined_error_favnote">Use favnote: in the Favorites search.</string>
     <string name="combined_error_temp">Temporary tags cannot be searched by namespace.</string>
     <string name="combined_delete">Delete \"%1$s\"?</string>
+    <string name="incremental_download">Incremental download</string>
+    <string name="incremental_confirm">Reuse matching images from local versions and download the remaining pages. Source galleries are kept.</string>
+    <string name="incremental_source_row">%1$s · %2$s</string>
+    <string name="incremental_pause_sources">Pause related downloads to reuse their saved pages</string>
+    <string name="incremental_normal">Download normally</string>
+    <string name="incremental_versions">Checking gallery versions…</string>
+    <string name="incremental_matching">Matching local pages…</string>
+    <string name="incremental_copying">Reusing images %1$d/%2$d</string>
+    <string name="incremental_summary">Reused %1$d images · %2$d left to download</string>
+    <string name="incremental_no_match">No local pages could be reused. You can start a normal download.</string>
+    <string name="incremental_cancelled">Preparation cancelled. %1$d copied images were kept.</string>
+    <string name="incremental_busy">Gallery in use. Pause its download or close its reader and try again.</string>
+    <string name="incremental_failed">Incremental preparation stopped. Saved pages are available to resume.</string>
+    <string name="incremental_close">Close</string>
+    <string name="incremental_preparing">Preparing download</string>
 </resources>

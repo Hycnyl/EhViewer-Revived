@@ -867,4 +867,19 @@
     <string name="combined_error_favnote">favnote: はお気に入り検索で使ってください。</string>
     <string name="combined_error_temp">一時タグは名前空間を指定して検索できません。</string>
     <string name="combined_delete">組み合わせ「%1$s」を削除しますか？</string>
+    <string name="incremental_download">差分ダウンロード</string>
+    <string name="incremental_confirm">端末にある別バージョンから同じ画像を再利用し、残りをダウンロードします。元のギャラリーは保持されます。</string>
+    <string name="incremental_source_row">%1$s · %2$s</string>
+    <string name="incremental_pause_sources">関連のダウンロードを一時停止して保存済みページを使う</string>
+    <string name="incremental_normal">通常ダウンロード</string>
+    <string name="incremental_versions">バージョンを確認中…</string>
+    <string name="incremental_matching">端末の画像を照合中…</string>
+    <string name="incremental_copying">画像を再利用中 %1$d/%2$d</string>
+    <string name="incremental_summary">%1$d 枚を再利用 · 残り %2$d ページ</string>
+    <string name="incremental_no_match">再利用できるページがありません。通常ダウンロードを選べます。</string>
+    <string name="incremental_cancelled">準備を中止しました。コピー済みの %1$d 枚は保持されます。</string>
+    <string name="incremental_busy">ギャラリーは使用中です。ダウンロードを一時停止するか、閲覧画面を閉じてからやり直してください。</string>
+    <string name="incremental_failed">準備を停止しました。保存済みページから再開できます。</string>
+    <string name="incremental_close">閉じる</string>
+    <string name="incremental_preparing">ダウンロード準備中</string>
 </resources>

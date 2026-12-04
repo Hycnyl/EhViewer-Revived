@@ -49,6 +49,7 @@ import com.hippo.ehviewer.client.data.GalleryVersionLoadStrategy
 import com.hippo.ehviewer.client.data.GalleryVersionLoader
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.data.GalleryVersionSeed
+import com.hippo.ehviewer.client.data.relatedVersionRefs
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.thumbUrl
 import com.hippo.ehviewer.util.addTextToClipboard
@@ -94,6 +95,11 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
         addTextToClipboard(text, true)
     }
     fun copyField(field: GalleryInfoField) = copyValue(field.value.raw, field.isGalleryLink)
+    val incremental = incrementalVersionActions(detail, chain.nodes.values.map { it.ref }) { target ->
+        if (!loader.state.value.traceComplete) loader.expand(retry = loader.state.value.expansionAttempted)
+        val resolved = loader.state.value
+        if (resolved.hasCycle) emptyList() else relatedVersionRefs(resolved.nodes, target).mapNotNull { resolved.nodes[it.gid] }
+    }
     val visibleNodes = chain.visibleNodes(expanded)
     val versionColumnWidth = rememberGalleryVersionColumnWidth(visibleNodes.mapNotNull { it.posted }.maxByOrNull(String::length))
     LazyColumn(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues() + PaddingValues(12.dp), overscrollEffect = null) {
@@ -157,6 +163,7 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
                 solidAfter = index < visibleNodes.lastIndex && chain.isDirectParent(node.ref.gid, visibleNodes[index + 1].ref.gid),
                 onNavigate = onNavigate,
                 onCopy = { copyValue(it) },
+                onIncremental = incremental(node),
             )
         }
         item("versions_footer") { GalleryVersionFooter() }

@@ -44,6 +44,8 @@ import com.ehviewer.core.i18n.R
 import com.ehviewer.core.ui.component.CrystalCard
 import com.ehviewer.core.ui.component.GalleryListCardRating
 import com.ehviewer.core.ui.component.IconTooltip
+import com.ehviewer.core.ui.icons.EhIcons
+import com.ehviewer.core.ui.icons.filled.IncrementalDownload
 import com.ehviewer.core.ui.util.TransitionsVisibilityScope
 import com.ehviewer.core.ui.util.listThumbGenerator
 import com.hippo.ehviewer.EhDB
@@ -63,6 +65,7 @@ fun DownloadCard(
     showProgress: Boolean,
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    preparing: Boolean = false,
 ) = CrystalCard(modifier = modifier, onClick = onClick, onLongClick = onLongClick, interactionSource = interactionSource) {
     Row {
         Card {
@@ -84,7 +87,9 @@ fun DownloadCard(
                 style = MaterialTheme.typography.titleSmall,
             )
             Spacer(modifier = Modifier.weight(1f))
-            if (downloadState != DownloadInfo.STATE_DOWNLOAD) {
+            if (preparing) {
+                Text(stringResource(R.string.incremental_preparing), style = MaterialTheme.typography.labelLarge)
+            } else if (downloadState != DownloadInfo.STATE_DOWNLOAD) {
                 val stateText = when (downloadState) {
                     DownloadInfo.STATE_NONE -> stringResource(R.string.download_state_none)
                     DownloadInfo.STATE_WAIT -> stringResource(R.string.download_state_wait)
@@ -152,7 +157,7 @@ fun DownloadCard(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 val running = downloadState == DownloadInfo.STATE_WAIT || downloadState == DownloadInfo.STATE_DOWNLOAD
-                val icon = when (downloadState) {
+                val icon = if (preparing) EhIcons.Default.IncrementalDownload else when (downloadState) {
                     DownloadInfo.STATE_WAIT, DownloadInfo.STATE_DOWNLOAD -> Icons.Default.Pause
                     DownloadInfo.STATE_FINISH -> Icons.Default.DownloadDone
                     else -> Icons.Default.PlayArrow
@@ -164,6 +169,7 @@ fun DownloadCard(
                 } else {
                     val actionLabel = stringResource(
                         when {
+                            preparing -> R.string.incremental_download
                             running -> R.string.tooltip_pause_download
                             downloadState == DownloadInfo.STATE_FINISH -> R.string.download_state_finish
                             else -> R.string.tooltip_start_download

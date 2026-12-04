@@ -31,7 +31,7 @@ suspend inline fun <T> useEhPageLoader(
 
                 override fun save(index: Int, file: Path) = queen.save(index, file)
 
-                override fun openSource(index: Int) = queen.spiderDen.getImageSource(index)
+                override fun openSource(index: Int) = queen.spiderDen.getImageSource(index, localOnly = queen.isOfflinePage(index))
 
                 override fun prefetchPages(pages: List<Int>, bounds: IntRange) = queen.preloadPages(pages, bounds)
 

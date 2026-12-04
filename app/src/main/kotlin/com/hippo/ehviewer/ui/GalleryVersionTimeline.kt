@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +42,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
+import com.ehviewer.core.ui.component.IconTooltip
+import com.ehviewer.core.ui.icons.EhIcons
+import com.ehviewer.core.ui.icons.filled.IncrementalDownload
 import com.hippo.ehviewer.client.data.GalleryVersionChain
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRole
@@ -116,6 +120,7 @@ internal fun GalleryVersionTimelineNode(
     onNavigate: (String) -> Unit,
     onCopy: (String?) -> Unit,
     navigateOnCardClick: Boolean = false,
+    onIncremental: (() -> Unit)? = null,
 ) {
     val isViewed = GalleryVersionRole.VIEWED in roles
     val url = node.ref.galleryUrl()
@@ -153,24 +158,34 @@ internal fun GalleryVersionTimelineNode(
                     border = if (isViewed) BorderStroke(1.dp, primary) else null,
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            roles.forEach { role ->
-                                Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
-                                    Text(versionRoleName(role), Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                roles.forEach { role ->
+                                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+                                        Text(versionRoleName(role), Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                val expunged = when (node.expunged) {
+                                    true -> "True"
+                                    false -> "False"
+                                    null -> "Null"
+                                }
+                                val expungedLabel = stringResource(R.string.gallery_version_expunged)
+                                Text(
+                                    expungedLabel + ": " + expunged,
+                                    Modifier.consumeGalleryInfoTaps().padding(horizontal = 4.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            onIncremental?.let { open ->
+                                val label = stringResource(R.string.incremental_download)
+                                IconTooltip(label) {
+                                    IconButton(onClick = open) {
+                                        Icon(EhIcons.Default.IncrementalDownload, contentDescription = label)
+                                    }
                                 }
                             }
-                            val expunged = when (node.expunged) {
-                                true -> "True"
-                                false -> "False"
-                                null -> "Null"
-                            }
-                            val expungedLabel = stringResource(R.string.gallery_version_expunged)
-                            Text(
-                                expungedLabel + ": " + expunged,
-                                Modifier.consumeGalleryInfoTaps().padding(horizontal = 4.dp, vertical = 2.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                         GalleryInfoTitle(stringResource(R.string.key_title), GalleryInfoValue.text(node.title), url?.let { { onNavigate(it) } })
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

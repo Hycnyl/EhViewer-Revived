@@ -171,10 +171,18 @@ class SpiderDen(val info: GalleryInfo) {
         }.getOrDefault(false)
     }
 
+    internal fun hasLocalReadingPage(index: Int) = containInCache(index) || containInDownloadDir(index)
+
+    internal fun localReadingPageCount(serverPages: Int): Int = lock.read {
+        if (downloadDir == null && tempDownloadDir == null) return@read serverPages
+        fileCache.values.asSequence().mapNotNull { file ->
+            val page = parseRescuePageName(file.name) ?: return@mapNotNull null
+            (page.index + 1).takeIf { it > serverPages && isReadablePage(file) }
+        }.maxOrNull() ?: serverPages
+    }
+
     operator fun contains(index: Int): Boolean = when (mode) {
-        SpiderQueen.MODE_READ -> {
-            containInCache(index) || containInDownloadDir(index)
-        }
+        SpiderQueen.MODE_READ -> hasLocalReadingPage(index)
         SpiderQueen.MODE_DOWNLOAD -> {
             ensureImageInDownloadDir(index)
         }
@@ -292,8 +300,8 @@ class SpiderDen(val info: GalleryInfo) {
             ?: findImageFile(index)?.name.let { FileUtils.getExtensionFromFilename(it) }
     }
 
-    fun getImageSource(index: Int): PathSource {
-        if (mode == SpiderQueen.MODE_READ) {
+    fun getImageSource(index: Int, localOnly: Boolean = false): PathSource {
+        if (mode == SpiderQueen.MODE_READ || localOnly) {
             val key = getImageKey(gid, index)
             val snapshot = sCache.openSnapshot(key)
             if (snapshot != null) {
@@ -305,8 +313,9 @@ class SpiderDen(val info: GalleryInfo) {
                 }
             }
         }
-        if (mode == SpiderQueen.MODE_DOWNLOAD) check(ensureImageInDownloadDir(index)) { "Source $index is not available in the download target" }
-        val source = requireNotNull(findImageFile(index, directory = imageDir.takeIf { mode == SpiderQueen.MODE_DOWNLOAD })) { "Source $index not found!" }
+        val inDownload = mode == SpiderQueen.MODE_DOWNLOAD && !localOnly
+        if (inDownload) check(ensureImageInDownloadDir(index)) { "Source $index is not available in the download target" }
+        val source = requireNotNull(findImageFile(index, directory = imageDir.takeIf { inDownload })) { "Source $index not found!" }
         return localImageSource(source)
     }
 
@@ -370,7 +379,7 @@ class SpiderDen(val info: GalleryInfo) {
         file: Path,
         pageCount: Int? = null,
         measurements: LongArray? = null,
-        sourceFor: (Int) -> PathSource = ::getImageSource,
+        sourceFor: (Int) -> PathSource = { getImageSource(it) },
     ): List<Path> = resourceScope {
         val comicInfo = closeable {
             val f = downloadDir!! / COMIC_INFO_FILE

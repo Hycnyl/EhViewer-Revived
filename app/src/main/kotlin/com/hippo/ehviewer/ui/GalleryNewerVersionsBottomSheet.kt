@@ -36,10 +36,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.GalleryDetail
+import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.data.GalleryNewerVersionLoader
+import com.hippo.ehviewer.client.data.GalleryVersionLoadStrategy
+import com.hippo.ehviewer.client.data.GalleryVersionLoader
 import com.hippo.ehviewer.client.data.GalleryVersionRole
 import com.hippo.ehviewer.client.data.GalleryVersionSeed
+import com.hippo.ehviewer.client.data.relatedVersionRefs
 import com.hippo.ehviewer.util.addTextToClipboard
 import kotlinx.coroutines.launch
 
@@ -55,6 +59,30 @@ fun GalleryNewerVersionsBottomSheet(detail: GalleryDetail, onNavigate: (String) 
     val state by loader.state.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(loader) { loader.load() }
+    val fullLoader = remember(loader) {
+        val seed = GalleryVersionSeed.from(detail)
+        GalleryVersionLoader(
+            seed,
+            fetch = { refs ->
+                val reused = refs.mapNotNull { ref ->
+                    loader.state.value.confirmedMetadata[ref.gid]?.takeIf { it.node?.ref == ref }
+                }
+                val known = reused.mapTo(hashSetOf()) { it.gid }
+                val missing = refs.filterNot { it.gid in known }
+                reused + if (missing.isEmpty()) emptyList() else EhEngine.getGalleryVersionMetadata(missing, seed.viewed.ref.galleryUrl())
+            },
+            fetchCandidates = { ref -> EhEngine.getGalleryVersionCandidates(ref, seed.viewed.ref.galleryUrl()) },
+            strategy = GalleryVersionLoadStrategy.fromPreference(Settings.galleryVersionLoadStrategy.value),
+        )
+    }
+    val hints = state.nodes.values.map { it.ref } + state.confirmedMetadata.values.flatMap { row ->
+        listOfNotNull(row.first.ref, row.node?.parent?.ref, row.latest.ref)
+    }
+    val incremental = incrementalVersionActions(detail, hints) { target ->
+        if (!fullLoader.state.value.traceComplete) fullLoader.expand(retry = fullLoader.state.value.expansionAttempted)
+        val resolved = fullLoader.state.value
+        if (resolved.hasCycle) emptyList() else relatedVersionRefs(resolved.nodes, target).mapNotNull { resolved.nodes[it.gid] }
+    }
     val visible = state.orderedGids.mapNotNull(state.nodes::get)
     val width = rememberGalleryVersionColumnWidth(visible.mapNotNull { it.posted }.maxByOrNull(String::length))
     LazyColumn(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues() + PaddingValues(12.dp)) {
@@ -100,6 +128,7 @@ fun GalleryNewerVersionsBottomSheet(detail: GalleryDetail, onNavigate: (String) 
                 onNavigate = onNavigate,
                 onCopy = { value -> value?.let { addTextToClipboard(it, true) } },
                 navigateOnCardClick = true,
+                onIncremental = incremental(node),
             )
         }
         item("footer") { GalleryVersionFooter() }

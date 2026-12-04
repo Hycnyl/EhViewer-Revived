@@ -860,4 +860,19 @@
     <string name="combined_error_favnote">請在收藏夾搜尋中使用 favnote:。</string>
     <string name="combined_error_temp">臨時標籤無法依命名空間搜尋。</string>
     <string name="combined_delete">刪除搜尋組合「%1$s」？</string>
+    <string name="incremental_download">增量下載</string>
+    <string name="incremental_confirm">重用本機版本中的相同圖片並下載其餘頁面。所有來源畫廊都會保留。</string>
+    <string name="incremental_source_row">%1$s · %2$s</string>
+    <string name="incremental_pause_sources">暫停相關下載以重用已儲存的頁面</string>
+    <string name="incremental_normal">一般下載</string>
+    <string name="incremental_versions">正在分析版本…</string>
+    <string name="incremental_matching">正在比對本機圖片…</string>
+    <string name="incremental_copying">正在重用圖片 %1$d/%2$d</string>
+    <string name="incremental_summary">已重用 %1$d 張圖片 · 剩餘 %2$d 頁待下載</string>
+    <string name="incremental_no_match">沒有可重用的本機頁面，可以改用一般下載。</string>
+    <string name="incremental_cancelled">已取消準備，保留已複製的 %1$d 張圖片。</string>
+    <string name="incremental_busy">畫廊使用中。請暫停下載或關閉閱讀器後再試。</string>
+    <string name="incremental_failed">準備已停止，已儲存的頁面可用於續傳。</string>
+    <string name="incremental_close">關閉</string>
+    <string name="incremental_preparing">正在準備下載</string>
 </resources>

@@ -57,6 +57,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBoxDefaults
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -121,8 +122,10 @@ import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.download.DownloadsFilterMode
+import com.hippo.ehviewer.download.IncrementalDownload
 import com.hippo.ehviewer.download.SortMode
 import com.hippo.ehviewer.ui.DrawerHandle
+import com.hippo.ehviewer.ui.IncrementalProgressDialog
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.confirmRemoveDownloadRange
 import com.hippo.ehviewer.ui.main.DownloadCard
@@ -130,6 +133,7 @@ import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryViewToggle
 import com.hippo.ehviewer.ui.navToReader
 import com.hippo.ehviewer.ui.showMoveDownloadLabelList
+import com.hippo.ehviewer.ui.startNormalVersionDownload
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitInputText
@@ -159,6 +163,21 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     var searchBarExpanded by rememberSaveable { mutableStateOf(false) }
     var searchBarOffsetY by remember { mutableIntStateOf(0) }
     val animateItems by Settings.animateItems.collectAsState()
+    val incremental by IncrementalDownload.state.collectAsState()
+    val preparingGid = incremental?.takeIf { it.active }?.target?.gid
+    var showPreparation by remember { mutableStateOf(false) }
+    val downloadContext = contextOf<Context>()
+    val downloadDialogs = contextOf<DialogState>()
+    incremental?.takeIf { showPreparation }?.let { status ->
+        IncrementalProgressDialog(
+            status,
+            dismiss = { showPreparation = false },
+            normalDownload = {
+                showPreparation = false
+                launch { startNormalVersionDownload(downloadContext, downloadDialogs, status.target) }
+            },
+        )
+    }
 
     var fabExpanded by remember { mutableStateOf(false) }
     var fabHidden by remember { mutableStateOf(false) }
@@ -539,6 +558,13 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                if (incremental != null) DropdownMenuItem(
+                    text = { Text(stringResource(R.string.incremental_download)) },
+                    onClick = {
+                        expanded = false
+                        showPreparation = true
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(text = stringResource(id = R.string.download_start_all)) },
                     onClick = {
@@ -602,7 +628,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
 
         fun onItemClick(info: DownloadInfo) {
             if (checkedInfoMap.isEmpty()) {
-                navigate(info.galleryInfo.asDst())
+                if (preparingGid == info.gid) showPreparation = true else navigate(info.galleryInfo.asDst())
             } else if (checkedInfoMap.remove(info.gid) == null) {
                 checkedInfoMap[info.gid] = info
             }
@@ -624,14 +650,29 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                             checked = info.gid in checkedInfoMap,
                             modifier = Modifier.thenIf(animateItems) { animateItem() },
                         ) { interactionSource ->
-                            GalleryInfoGridItem(
-                                onClick = { onItemClick(info) },
-                                onLongClick = { checkedInfoMap[info.gid] = info },
-                                info = info,
-                                showLanguage = false,
-                                showProgress = showProgress,
-                                interactionSource = interactionSource,
-                            )
+                            Box {
+                                GalleryInfoGridItem(
+                                    onClick = { onItemClick(info) },
+                                    onLongClick = { checkedInfoMap[info.gid] = info },
+                                    info = info,
+                                    showLanguage = false,
+                                    showProgress = showProgress,
+                                    interactionSource = interactionSource,
+                                )
+                                if (preparingGid == info.gid) {
+                                    Surface(
+                                        Modifier.align(Alignment.BottomCenter).padding(4.dp),
+                                        shape = MaterialTheme.shapes.small,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.incremental_preparing),
+                                            Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -650,12 +691,13 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                                 onClick = { onItemClick(info) },
                                 onLongClick = { checkedInfoMap[info.gid] = info },
                                 onStart = {
-                                    DownloadService.startDownload(info.galleryInfo)
+                                    if (preparingGid == info.gid) showPreparation = true else DownloadService.startDownload(info.galleryInfo)
                                 },
                                 onStop = { launchIO { DownloadManager.stopDownload(info.gid) } },
                                 info = info,
                                 selectMode = selectMode,
                                 showProgress = showProgress,
+                                preparing = preparingGid == info.gid,
                                 modifier = Modifier.height(height),
                                 interactionSource = interactionSource,
                             )
