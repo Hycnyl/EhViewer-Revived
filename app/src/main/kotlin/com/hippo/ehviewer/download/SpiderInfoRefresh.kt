@@ -48,7 +48,13 @@ internal data class SpiderInfoRefreshTarget(
 }
 
 internal enum class SpiderInfoRefreshProblem {
-    Active, Directory, Identity, Request, Partial, Storage, Cache,
+    Active,
+    Directory,
+    Identity,
+    Request,
+    Partial,
+    Storage,
+    Cache,
 }
 
 internal class SpiderInfoRefreshBlocked(val problem: SpiderInfoRefreshProblem) : IllegalStateException()
@@ -92,7 +98,7 @@ internal object SpiderInfoRefresh {
         mutableState.value = SpiderInfoRefreshState()
         val worker = scope.launch(start = CoroutineStart.LAZY) {
             runSuspendCatching { refreshDownloads() }.onFailure {
-                logcat(it)
+                logcat("SpiderInfoRefresh", it)
                 mutableState.update { state -> state?.copy(phase = SpiderInfoRefreshPhase.Failed) }
             }
         }
@@ -180,10 +186,10 @@ internal suspend fun refreshSpiderInfoDownload(
     }
 
     val remote = runSuspendCatching { fetch(target.gid, identity) }.getOrElse {
-        logcat(it)
+        logcat("SpiderInfoRefresh", it)
         return SpiderInfoRefreshOutcome(SpiderInfoRefreshResult.Unavailable, issue = SpiderInfoRefreshProblem.Request)
     }
-    remote.failure?.let { logcat(it) }
+    remote.failure?.let { logcat("SpiderInfoRefresh", it) }
     if (remote.info.gid != target.gid || remote.info.token != identity || remote.info.authoritativePages == 0 ||
         remote.info.pTokenMap.isEmpty()
     ) {
@@ -202,8 +208,10 @@ internal suspend fun refreshSpiderInfoDownload(
             val file = directory / SPIDER_INFO_FILENAME
             val previous = readMergedSpiderInfo(target.gid, identity, file)
             if (!remote.complete && previous != null &&
-                ((previous.authoritativePages != 0 && previous.authoritativePages != remote.info.authoritativePages) ||
-                    previous.cachedPageCount > remote.info.authoritativePages)
+                (
+                    (previous.authoritativePages != 0 && previous.authoritativePages != remote.info.authoritativePages) ||
+                        previous.cachedPageCount > remote.info.authoritativePages
+                    )
             ) {
                 return@withSpiderInfoRefreshTarget SpiderInfoRefreshOutcome(
                     SpiderInfoRefreshResult.Unavailable,
@@ -220,7 +228,7 @@ internal suspend fun refreshSpiderInfoDownload(
                     context.ensureActive()
                     if (root != downloadLocation) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
                 }
-            }.onFailure { logcat(it) }.isSuccess
+            }.onFailure { logcat("SpiderInfoRefresh", it) }.isSuccess
             val cached = updated.saveToCache()
             if (!wroteFile) {
                 SpiderInfoRefreshOutcome(SpiderInfoRefreshResult.Deferred, issue = SpiderInfoRefreshProblem.Storage)
@@ -263,7 +271,7 @@ private fun deferredRefresh(error: Throwable): SpiderInfoRefreshOutcome {
         is GalleryBusyException -> SpiderInfoRefreshProblem.Active
         is SpiderInfoRefreshBlocked -> error.problem
         else -> {
-            logcat(error)
+            logcat("SpiderInfoRefresh", error)
             SpiderInfoRefreshProblem.Storage
         }
     }

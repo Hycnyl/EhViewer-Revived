@@ -94,5 +94,5 @@ private fun writeVerifiedMetadata(file: Path, bytes: ByteArray) {
 }
 
 private fun removeMetadataFile(file: Path) {
-    if (file.isFile) runCatching { SystemFileSystem.delete(file) }.onFailure { logcat(it) }
+    if (file.isFile) runCatching { SystemFileSystem.delete(file) }.onFailure { logcat("SpiderInfo", it) }
 }

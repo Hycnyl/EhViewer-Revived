@@ -30,7 +30,7 @@ internal suspend fun fetchSpiderInfo(
         runSuspendCatching {
             beforeRequest()
             mpv()
-        }.onFailure { logcat(it) }.getOrNull()
+        }.onFailure { logcat("SpiderInfoFetch", it) }.getOrNull()
     } else {
         null
     }
@@ -60,8 +60,9 @@ internal suspend fun fetchSpiderInfo(
     while (info.previewPerPage > 0 && page <= (total - 1) / info.previewPerPage && info.pTokenMap.size < total) {
         val fetched = runSuspendCatching {
             val batch = getPreview(page)
-            check(batch.total == total && batch.previews.isNotEmpty() &&
-                batch.previews.all { it.position in 1 until total }
+            check(
+                batch.total == total && batch.previews.isNotEmpty() &&
+                    batch.previews.all { it.position in 1 until total },
             ) { "Gallery preview pagination changed" }
             batch
         }

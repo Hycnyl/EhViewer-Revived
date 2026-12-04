@@ -49,7 +49,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.cancelAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -580,7 +579,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                 stopped = true
                 jobs.values.toList().also { jobs.clear() }
             }
-            pending.cancelAll()
+            pending.forEach { it.cancel() }
             leaveDownloadMode()
             pending.joinAll()
         }

@@ -118,7 +118,7 @@ fun readCompatFromPath(file: Path): SpiderInfo? {
 
 internal fun readMergedSpiderInfo(gid: Long, token: String, file: Path?): SpiderInfo? {
     val local = file?.let(::readCompatFromPath)?.takeIf { it.gid == gid && it.token == token }
-    val cached = runCatching { readCachedSpiderInfo(gid) }.onFailure { logcat(it) }.getOrNull()
+    val cached = runCatching { readCachedSpiderInfo(gid) }.onFailure { logcat("SpiderInfo", it) }.getOrNull()
         ?.takeIf { (info, _) -> info.gid == gid && info.token == token }
     if (local == null) return cached?.first?.mergeMissingFrom(null)
     val localTime = file?.readableSpiderInfoPath()?.metadataOrNull()?.lastModifiedAtMillis ?: 0L
