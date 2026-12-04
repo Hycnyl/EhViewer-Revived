@@ -11,7 +11,9 @@ import com.ehviewer.core.files.openFileDescriptor
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import moe.tarsin.coroutines.runSuspendCatching
 import okio.Path
 
@@ -117,16 +119,33 @@ internal fun commitLocalPage(
     val temporary = parent / ".${destination.name}.${UUID.randomUUID()}.tmp"
     check(!destination.exists() && !marker.exists() && !temporary.exists()) { "Destination already exists: $destination" }
     try {
-        val expected = ParcelFileDescriptor.AutoCloseOutputStream(temporary.openFileDescriptor("wt")).use { output ->
-            readRescueBytes(source, output, extension, checkpoint)
-        }
+        val raw = destinationOperation { ParcelFileDescriptor.AutoCloseOutputStream(temporary.openFileDescriptor("wt")) }
+        val expected = object : OutputStream() {
+            override fun write(value: Int) = destinationOperation { raw.write(value) }
+            override fun write(bytes: ByteArray, offset: Int, length: Int) = destinationOperation { raw.write(bytes, offset, length) }
+            override fun close() = destinationOperation { raw.close() }
+        }.use { output -> readRescueBytes(source, output, extension, checkpoint) }
         check(archiveFingerprint == null || archiveFingerprint == expected) { "Archive entry verification failed" }
-        check(temporary.withRescueInput { readRescueBytes(it, checkpoint = checkpoint) } == expected) { "Staging verification failed" }
+        destinationOperation {
+            check(temporary.withRescueInput { readRescueBytes(it, checkpoint = checkpoint) } == expected) { "Staging verification failed" }
+        }
         beforePublish()
-        publishStagedFile(temporary, destination, marker, expected, checkpoint)
+        destinationOperation { publishStagedFile(temporary, destination, marker, expected, checkpoint) }
     } finally {
         runCatching { SystemFileSystem.delete(temporary) }
     }
+}
+
+internal class LocalPageDestinationException(cause: Exception) : IOException(cause.localizedMessage, cause)
+
+private inline fun <T> destinationOperation(block: () -> T): T = try {
+    block()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (error: IOException) {
+    throw LocalPageDestinationException(error)
+} catch (error: IllegalStateException) {
+    throw LocalPageDestinationException(error)
 }
 
 private fun publishStagedFile(temporary: Path, destination: Path, marker: Path, expected: RescueFingerprint, checkpoint: () -> Unit) {

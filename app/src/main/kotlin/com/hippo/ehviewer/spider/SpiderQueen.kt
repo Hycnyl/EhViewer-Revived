@@ -214,8 +214,11 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             val previousDirectory = spiderDen.downloadDir
             spiderDen.setMode(if (attempt == null) MODE_READ else MODE_DOWNLOAD)
             if (attempt != null) {
-                spiderInfoWriteLock.withLock { sidecarDisabled = false }
-                if (spiderDen.downloadDir != previousDirectory || writtenRevision < 0) checkpointRequests.trySend(Unit)
+                val unsynced = spiderInfoWriteLock.withLock {
+                    sidecarDisabled = false
+                    writtenRevision < 0
+                }
+                if (spiderDen.downloadDir != previousDirectory || unsynced) checkpointRequests.trySend(Unit)
             }
             if (attempt != null && attempt === downloadAttempt) {
                 synchronized(mPageStateLock) {

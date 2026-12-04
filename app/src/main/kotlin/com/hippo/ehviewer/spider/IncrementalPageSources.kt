@@ -178,6 +178,8 @@ internal inline fun <T> localCandidate(block: () -> T): T? = try {
     block()
 } catch (cancelled: CancellationException) {
     throw cancelled
+} catch (writeFailure: LocalPageDestinationException) {
+    throw writeFailure
 } catch (error: Exception) {
     logcat("IncrementalDownload", error)
     null

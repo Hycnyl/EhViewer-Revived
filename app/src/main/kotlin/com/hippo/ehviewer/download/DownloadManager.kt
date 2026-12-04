@@ -77,12 +77,16 @@ import com.hippo.ehviewer.util.runAssertingNotMainThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import logcat.LogPriority
 import moe.tarsin.coroutines.runSuspendCatching
 import okio.Path
@@ -206,8 +210,11 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     internal suspend fun queueIncrementalTarget(entry: DownloadInfo): Boolean = queueRequestMutex.withLock {
         if (mAllInfoMap[entry.gid] !== entry) return@withLock false
         if (entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH) return@withLock true
-        galleryWorkGate.withDownload(entry.gid) { startDownloadInternal(entry.galleryInfo, entry.label) } &&
-            (entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH)
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            galleryWorkGate.withDownload(entry.gid) { startDownloadInternal(entry.galleryInfo, entry.label) } &&
+                (entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH)
+        }
     }
 
     private fun notifyExportBusy() {

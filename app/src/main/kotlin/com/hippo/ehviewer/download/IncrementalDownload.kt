@@ -1,10 +1,14 @@
 // Copyright 2026 Hycnyl. SPDX-License-Identifier: GPL-3.0-or-later
 package com.hippo.ehviewer.download
 
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.isDirectory
 import com.ehviewer.core.files.mkdirs
+import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.Settings
@@ -47,6 +51,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.tarsin.coroutines.runSuspendCatching
 import okio.Path
+import splitties.init.appCtx
 
 internal enum class IncrementalPhase { Versions, Matching, Copying, Queueing, Queued, NoMatch, Cancelled, Busy, Failed }
 
@@ -240,6 +245,9 @@ internal object IncrementalDownload {
         checkpoint()
         if (root != downloadLocation || !DownloadManager.queueIncrementalTarget(entry)) throw IncrementalDestinationChanged()
         update(IncrementalPhase.Queued)
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(appCtx, appCtx.getString(R.string.incremental_summary, copy.reused, copy.remaining), Toast.LENGTH_SHORT).show()
+        }
     }
 }
 

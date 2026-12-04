@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 internal class GalleryWorkGate {
     private class Entry {
         var users = 0
+        var idleUsers: CompletableDeferred<Unit>? = null
         var export: CompletableDeferred<Unit>? = null
         val jobs = mutableSetOf<Job>()
     }
@@ -32,6 +33,16 @@ internal class GalleryWorkGate {
         }
     }
 
+    private fun leave(gid: Long, entry: Entry) {
+        val idle = synchronized(entries) {
+            entry.users--
+            val idle = if (entry.users == 0) entry.idleUsers.also { entry.idleUsers = null } else null
+            cleanup(gid, entry)
+            idle
+        }
+        idle?.complete(Unit)
+    }
+
     suspend fun withDownload(gid: Long, action: suspend () -> Unit): Boolean {
         val entry = synchronized(entries) {
             val entry = entries.getOrPut(gid, ::Entry)
@@ -43,10 +54,7 @@ internal class GalleryWorkGate {
             action()
             return true
         } finally {
-            synchronized(entries) {
-                entry.users--
-                cleanup(gid, entry)
-            }
+            leave(gid, entry)
         }
     }
 
@@ -65,10 +73,7 @@ internal class GalleryWorkGate {
             try {
                 return action()
             } finally {
-                synchronized(entries) {
-                    entry.users--
-                    cleanup(gid, entry)
-                }
+                leave(gid, entry)
             }
         }
     }
@@ -107,6 +112,13 @@ internal class GalleryWorkGate {
                 continue
             }
             try {
+                val entering = synchronized(entries) {
+                    sorted.mapNotNull { gid ->
+                        val entry = entries.getValue(gid)
+                        if (entry.users == 0) null else entry.idleUsers ?: CompletableDeferred<Unit>().also { entry.idleUsers = it }
+                    }
+                }
+                entering.forEach { it.await() }
                 return action()
             } finally {
                 release(claims)
