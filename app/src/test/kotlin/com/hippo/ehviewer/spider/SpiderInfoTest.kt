@@ -105,5 +105,10 @@ class SpiderInfoTest {
         val fresh = SpiderInfo(9, "abcdef1234", 7, mutableMapOf(0 to token(0)))
         assertEquals(fresh.pTokenMap, fresh.mergeMissingFrom(other).pTokenMap)
         assertEquals(fresh.pTokenMap, fresh.mergeMissingFrom(oldTotal).pTokenMap)
+        assertEquals(rescue.pTokenMap, rescue.mergeMissingFrom(oldTotal).pTokenMap)
+        assertEquals(7, rescue.mergeMissingFrom(oldTotal).cachedPageCount)
+
+        val invalid = SpiderInfo(9, "abcdef1234", 7, mutableMapOf(0 to "invalid", 7 to token(7)))
+        assertEquals(fresh.pTokenMap, invalid.mergeMissingFrom(fresh).pTokenMap)
     }
 }

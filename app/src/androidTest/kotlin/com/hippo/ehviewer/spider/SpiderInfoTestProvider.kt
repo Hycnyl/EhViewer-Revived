@@ -15,6 +15,7 @@ import java.io.FileNotFoundException
 /** A test-only SAF provider backed by a private fixture directory. */
 class SpiderInfoTestProvider : ContentProvider() {
     private val root get() = File(requireNotNull(context).cacheDir, "spider-info-saf")
+
     @Volatile
     private var interrupted = false
 

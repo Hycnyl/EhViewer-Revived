@@ -59,17 +59,18 @@ internal val SpiderInfo.authoritativePages: Int
 internal fun SpiderInfo.mergeMissingFrom(older: SpiderInfo?): SpiderInfo {
     val compatible = older?.takeIf {
         it.gid == gid && it.token == token &&
-            (authoritativePages == 0 || it.authoritativePages == 0 || it.authoritativePages == authoritativePages)
+            (authoritativePages == 0 || it.authoritativePages == 0 || it.authoritativePages == authoritativePages) &&
+            (it.authoritativePages == 0 || it.authoritativePages >= cachedPageCount)
     }
     val total = authoritativePages.takeIf { it > 0 } ?: compatible?.authoritativePages ?: 0
     val localRange = if (total > 0) 0 else rescuePageCount(cachedPageCount, compatible?.cachedPageCount ?: 0)
     val limit = rescuePageCount(total, localRange).takeIf { it > 0 } ?: MAX_RESCUE_PAGES
     val tokens = hashMapOf<Int, String>()
     compatible?.pTokenMap?.forEach { (index, token) ->
-        if (index in 0 until limit && token.isNotBlank()) tokens[index] = token
+        if (index in 0 until limit && token.isGalleryPageToken()) tokens[index] = token
     }
     pTokenMap.forEach { (index, token) ->
-        if (index in 0 until limit && token.isNotBlank()) tokens[index] = token
+        if (index in 0 until limit && token.isGalleryPageToken()) tokens[index] = token
     }
     val previews = previewPerPage.takeIf { it in 1..MAX_RESCUE_PAGES } ?: compatible?.previewPerPage ?: -1
     return SpiderInfo(gid, token, total, tokens, previews, localRange)
@@ -121,8 +122,13 @@ internal fun readMergedSpiderInfo(gid: Long, token: String, file: Path?): Spider
     val cached = runCatching { readCachedSpiderInfo(gid) }.onFailure { logcat("SpiderInfo", it) }.getOrNull()
         ?.takeIf { (info, _) -> info.gid == gid && info.token == token }
     if (local == null) return cached?.first?.mergeMissingFrom(null)
-    val localTime = file?.readableSpiderInfoPath()?.metadataOrNull()?.lastModifiedAtMillis ?: 0L
-    return if (cached != null && cached.second > localTime) cached.first.mergeMissingFrom(local) else local.mergeMissingFrom(cached?.first)
+    val localTime = file.readableSpiderInfoPath().metadataOrNull()?.lastModifiedAtMillis ?: 0L
+    val newer = cached?.takeIf { (info, time) ->
+        time > localTime &&
+            (local.authoritativePages == 0 || info.authoritativePages == 0 || info.authoritativePages == local.authoritativePages) &&
+            (info.authoritativePages == 0 || info.authoritativePages >= local.cachedPageCount)
+    }?.first
+    return newer?.mergeMissingFrom(local) ?: local.mergeMissingFrom(cached?.first)
 }
 
 internal fun readCachedSpiderPageCounts(checkpoint: () -> Unit): Map<Long, Int> = buildMap {
