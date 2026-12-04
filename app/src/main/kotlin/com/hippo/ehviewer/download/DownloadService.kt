@@ -120,6 +120,7 @@ class DownloadService :
                 }
             }
             ACTION_START_ALL -> deferredMgr.await().startAllDownload()
+            ACTION_INCREMENTAL -> IncrementalDownload.awaitCompletion()
             ACTION_STOP_ALL -> deferredMgr.await().stopAllDownload()
             ACTION_CLEAR -> clear()
         }
@@ -348,7 +349,7 @@ class DownloadService :
 
     private fun checkStopSelf() {
         launch {
-            if (deferredMgr.await().isIdle) {
+            if (!IncrementalDownload.active && deferredMgr.await().isIdle) {
                 stopSelf()
             }
         }
@@ -406,6 +407,7 @@ class DownloadService :
         const val ACTION_START = "start"
         const val ACTION_START_RANGE = "start_range"
         const val ACTION_START_ALL = "start_all"
+        private const val ACTION_INCREMENTAL = "prepare_incremental"
         const val ACTION_STOP_ALL = "stop_all"
         const val ACTION_CLEAR = "clear"
         const val KEY_GALLERY_INFO = "gallery_info"
@@ -440,6 +442,9 @@ class DownloadService :
         fun startRangeDownload(gidList: LongArray) = startService(ACTION_START_RANGE) {
             putExtra(KEY_GID_LIST, gidList)
         }
+
+        context(_: Context)
+        internal fun keepIncrementalRunning() = startService(ACTION_INCREMENTAL)
 
         fun clear() {
             sFailedCount = 0

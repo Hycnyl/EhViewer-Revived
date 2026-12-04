@@ -42,6 +42,7 @@ import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.find
 import com.ehviewer.core.files.isDirectory
 import com.ehviewer.core.files.metadataOrNull
+import com.ehviewer.core.files.mkdirs
 import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.files.toUri
 import com.ehviewer.core.i18n.R
@@ -53,6 +54,7 @@ import com.ehviewer.core.util.mapNotNull
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.exception.FatalException
 import com.hippo.ehviewer.spider.COMIC_INFO_FILE
 import com.hippo.ehviewer.spider.SpeedTracker
@@ -69,6 +71,7 @@ import com.hippo.ehviewer.spider.readFromCache
 import com.hippo.ehviewer.spider.toSimpleTags
 import com.hippo.ehviewer.spider.trustedPageCount
 import com.hippo.ehviewer.util.AppConfig
+import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.insertWith
 import com.hippo.ehviewer.util.runAssertingNotMainThread
 import kotlinx.coroutines.CoroutineScope
@@ -125,14 +128,88 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     internal suspend fun <T> withCachedPageExport(gid: Long, activeMessage: String, action: suspend () -> T): T = galleryWorkGate.withExport(
         gid,
         activeMessage,
-        isIdle = {
-            mutex.withLock {
-                mCurrentTask?.gid != gid && mWaitList.none { it.gid == gid } &&
-                    getDownloadState(gid) != DownloadInfo.STATE_WAIT && getDownloadState(gid) != DownloadInfo.STATE_DOWNLOAD
-            }
-        },
+        isIdle = { isGalleryIdle(gid) },
         action = action,
     )
+
+    private suspend fun isGalleryIdle(gid: Long): Boolean = mutex.withLock {
+        mCurrentTask?.gid != gid && mWaitList.none { it.gid == gid } && !getDownloadState(gid).isQueuedDownload
+    }
+
+    internal suspend fun <T> withIncrementalSources(gids: Collection<Long>, action: suspend (Set<Long>) -> T): T =
+        galleryWorkGate.withAvailableExports(gids, ::isGalleryIdle, action)
+
+    internal suspend fun pauseIncrementalSources(gids: Set<Long>) {
+        queueRequestMutex.withLock {
+            val selected = gids.filter { getDownloadState(it).isQueuedDownload }
+            mutex.withLock { stopRangeDownloadInternal(selected.toLongArray()) }
+            selected.mapNotNull(mAllInfoMap::get).forEach { mutableNotifyFlow.emit(it) }
+            if (selected.isNotEmpty()) ensureDownload()
+        }
+        gids.sorted().forEach { SpiderQueen.awaitRetired(it) }
+    }
+
+    internal suspend fun incrementalSource(ref: GalleryVersionRef, root: Path): DownloadInfo? = sortMutex.withLock {
+        val item = mAllInfoMap[ref.gid]?.takeIf { it.token == ref.token } ?: return@withLock null
+        val name = EhDB.getDownloadDirname(item.gid)
+        if (root != downloadLocation || item.dirname != name) return@withLock null
+        if (name == null) return@withLock item
+        val directory = root / name
+        val gidInName = name.substringBefore('-').toLongOrNull()
+        item.takeIf {
+            (gidInName == null || gidInName == item.gid) && directory.parent == root && directory.name == name &&
+                !EhDB.directoryOwnedByAnotherDownload(name, item.gid)
+        }
+    }
+
+    internal suspend fun registerIncrementalTarget(info: BaseGalleryInfo, label: String?, root: Path): DownloadInfo {
+        val entry = sortMutex.withLock {
+            check(root == downloadLocation && root.isDirectory)
+            val existing = mAllInfoMap[info.gid]
+            check(existing == null || (existing.token == info.token && existing.state != DownloadInfo.STATE_FINISH && existing.archiveFile == null))
+            val mapped = EhDB.getDownloadDirname(info.gid)
+            val name = mapped ?: FileUtils.sanitizeFilename("${info.gid}-${EhUtils.getSuitableTitle(info)}")
+            val directory = root / name
+            check(directory.parent == root && directory.name == name && !EhDB.directoryOwnedByAnotherDownload(name, info.gid))
+            check(existing?.dirname == null || existing.dirname == name)
+            if (directory.exists()) {
+                check(directory.isDirectory)
+                val local = readDirectoryIdentity(directory)
+                val hasIdentityFile = directory.find(SPIDER_INFO_FILENAME) != null || directory.find(COMIC_INFO_FILE) != null
+                check((local?.gid == info.gid && local.token == info.token) || (existing != null && !hasIdentityFile))
+            } else {
+                directory.mkdirs()
+            }
+            if (existing != null) {
+                if (mapped == null) EhDB.putDownloadDirname(info.gid, name)
+                existing.dirname = name
+                existing
+            } else {
+                DownloadInfo(info.asEntity(), name).also {
+                    it.label = label?.takeIf(::containLabel)
+                    EhDB.putRestoredDownload(it, name)
+                    allInfoList.insertWith(it, sortMode.comparator())
+                    mAllInfoMap[info.gid] = it
+                }
+            }
+        }
+        mutableNotifyFlow.emit(entry)
+        return entry
+    }
+
+    internal suspend fun noteIncrementalTargetPages(entry: DownloadInfo, pages: Int) {
+        if (entry.pages != pages) {
+            entry.pages = pages
+            EhDB.putGalleryInfo(entry.galleryInfo)
+        }
+    }
+
+    internal suspend fun queueIncrementalTarget(entry: DownloadInfo): Boolean = queueRequestMutex.withLock {
+        if (mAllInfoMap[entry.gid] !== entry) return@withLock false
+        if (entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH) return@withLock true
+        galleryWorkGate.withDownload(entry.gid) { startDownloadInternal(entry.galleryInfo, entry.label) } &&
+            (entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH)
+    }
 
     private fun notifyExportBusy() {
         Handler(Looper.getMainLooper()).post {
@@ -532,6 +609,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     }
 
     suspend fun stopDownload(gid: Long) {
+        IncrementalDownload.cancelFor(setOf(gid))
         val info = mutex.withLock { stopDownloadInternal(gid) }
         if (info != null) {
             // Update listener
@@ -542,6 +620,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     }
 
     suspend fun stopRangeDownload(gidList: LongArray) {
+        IncrementalDownload.cancelFor(gidList.toSet())
         mutex.withLock { stopRangeDownloadInternal(gidList) }
 
         // Update listener
@@ -554,6 +633,8 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     }
 
     suspend fun stopAllDownload() {
+        IncrementalDownload.cancel()
+        IncrementalDownload.awaitCompletion()
         mutex.withLock {
             // Stop all in wait list
             for (info in mWaitList) {
@@ -572,44 +653,33 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         }
     }
 
-    suspend fun deleteDownload(gid: Long, deleteFiles: Boolean = false) {
-        mutex.withLock { stopDownloadInternal(gid) }
-        val info = sortMutex.withLock {
-            val item = mAllInfoMap[gid] ?: return@withLock null
-            EhDB.removeDownloadInfo(item)
-            allInfoList.remove(item)
-            mAllInfoMap.remove(item.gid)
-            item
-        }
-        if (info != null) {
-            // Update listener
-            mutableNotifyFlow.emit(info)
+    suspend fun deleteDownload(gid: Long, deleteFiles: Boolean = false) = deleteRangeDownload(longArrayOf(gid), deleteFiles)
 
-            // Ensure download
-            ensureDownload()
-
-            if (deleteFiles) {
-                info.downloadDir?.delete()
-                info.tempDownloadDir?.delete()
-                EhDB.removeDownloadDirname(info.gid)
+    suspend fun deleteRangeDownload(gidList: LongArray, deleteFiles: Boolean = false) {
+        val gids = gidList.toSet()
+        IncrementalDownload.cancelFor(gids)
+        galleryWorkGate.withRemoval(gids) {
+            queueRequestMutex.withLock {
+                mutex.withLock { stopRangeDownloadInternal(gidList) }
+                if (deleteFiles) gids.forEach { SpiderQueen.stopSidecarWrites(it) }
+                val removed = sortMutex.withLock {
+                    val items = gids.mapNotNull(mAllInfoMap::get)
+                    EhDB.removeDownloadInfo(items)
+                    items.forEach { mAllInfoMap.remove(it.gid) }
+                    allInfoList.removeAll(items.toSet())
+                    items
+                }
+                for (info in removed) {
+                    if (deleteFiles) {
+                        info.downloadDir?.delete()
+                        info.tempDownloadDir?.delete()
+                        EhDB.removeDownloadDirname(info.gid)
+                    }
+                    mutableNotifyFlow.emit(info)
+                }
+                ensureDownload()
             }
         }
-    }
-
-    suspend fun deleteRangeDownload(gidList: LongArray) {
-        mutex.withLock { stopRangeDownloadInternal(gidList) }
-        val list = sortMutex.withLock {
-            val items = gidList.mapNotNull { gid -> mAllInfoMap.remove(gid) }
-            EhDB.removeDownloadInfo(items)
-            allInfoList.removeAll(items.toSet())
-            items
-        }
-
-        // Update listener
-        list.forEach { mutableNotifyFlow.emit(it) }
-
-        // Ensure download
-        ensureDownload()
     }
 
     suspend fun sortDownloads(mode: SortMode) = sortMutex.withLock {
@@ -1048,3 +1118,5 @@ var downloadLocation: Path
 val DownloadInfo.downloadDir get() = dirname?.let { downloadLocation / it }
 val DownloadInfo.archiveFile get() = downloadDir?.run { completedArchive("$gid.cbz") ?: completedArchive("$gid.zip") }
 val GalleryInfo.tempDownloadDir get() = AppConfig.externalTempPersistDir?.let { it / "$gid" }
+
+internal val Int.isQueuedDownload get() = this == DownloadInfo.STATE_WAIT || this == DownloadInfo.STATE_DOWNLOAD

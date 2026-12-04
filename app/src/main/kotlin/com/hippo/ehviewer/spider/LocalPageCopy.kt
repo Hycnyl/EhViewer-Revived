@@ -110,6 +110,7 @@ internal fun commitLocalPage(
     extension: String? = null,
     archiveFingerprint: RescueFingerprint? = null,
     checkpoint: () -> Unit,
+    beforePublish: () -> Unit = checkpoint,
 ) {
     val parent = destination.parent!!
     val marker = parent / rescueMarkerName(destination.name)
@@ -121,6 +122,7 @@ internal fun commitLocalPage(
         }
         check(archiveFingerprint == null || archiveFingerprint == expected) { "Archive entry verification failed" }
         check(temporary.withRescueInput { readRescueBytes(it, checkpoint = checkpoint) } == expected) { "Staging verification failed" }
+        beforePublish()
         publishStagedFile(temporary, destination, marker, expected, checkpoint)
     } finally {
         runCatching { SystemFileSystem.delete(temporary) }

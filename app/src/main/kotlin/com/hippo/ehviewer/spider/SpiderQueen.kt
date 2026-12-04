@@ -175,6 +175,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     private var cachedRevision = -1L
     private var writtenDirectory: Path? = null
     private var writtenRevision = -1L
+    private var sidecarDisabled = false
 
     @Volatile
     private var downloadAttempt: Job? = null
@@ -211,7 +212,10 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             val attempt = downloadAttempt
             val previousDirectory = spiderDen.downloadDir
             spiderDen.setMode(if (attempt == null) MODE_READ else MODE_DOWNLOAD)
-            if (spiderDen.downloadDir != previousDirectory) checkpointRequests.trySend(Unit)
+            if (attempt != null) {
+                spiderInfoWriteLock.withLock { sidecarDisabled = false }
+                if (spiderDen.downloadDir != previousDirectory || writtenRevision < 0) checkpointRequests.trySend(Unit)
+            }
             if (attempt != null && attempt === downloadAttempt) {
                 synchronized(mPageStateLock) {
                     val states = pageStates
@@ -430,7 +434,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     private suspend fun writeSpiderInfoToLocal(checkSidecar: Boolean = false) {
         spiderInfoWriteLock.withLock {
             val directory = spiderDen.downloadDir
-            val file = directory?.resolve(SPIDER_INFO_FILENAME)
+            val file = directory?.takeUnless { sidecarDisabled }?.resolve(SPIDER_INFO_FILENAME)
             // A held reader can outlive the removal of a sidecar between download attempts.
             val missingSidecar = checkSidecar && directory == writtenDirectory && file?.isFile == false
             fun needsSidecar(revision: Long) = writtenDirectory != directory || writtenRevision != revision || missingSidecar
@@ -514,6 +518,19 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         private val sQueenMap = mutableMapOf<Long, SpiderQueen>()
 
         private val retiring = mutableMapOf<Long, Job>()
+
+        internal suspend fun awaitRetired(gid: Long) {
+            synchronized(sQueenMap) { retiring[gid] }?.join()
+        }
+
+        internal suspend fun stopSidecarWrites(gid: Long) {
+            awaitRetired(gid)
+            val reader = synchronized(sQueenMap) { sQueenMap[gid] } ?: return
+            reader.spiderInfoWriteLock.withLock {
+                reader.sidecarDisabled = true
+                reader.writtenRevision = -1
+            }
+        }
 
         suspend fun obtainSpiderQueen(galleryInfo: GalleryInfo, @Mode mode: Int): SpiderQueen {
             while (true) {

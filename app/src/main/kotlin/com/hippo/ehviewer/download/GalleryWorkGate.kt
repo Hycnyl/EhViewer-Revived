@@ -73,25 +73,72 @@ internal class GalleryWorkGate {
         }
     }
 
+    suspend fun <T> withAvailableExports(
+        gids: Collection<Long>,
+        isIdle: suspend (Long) -> Boolean,
+        action: suspend (Set<Long>) -> T,
+    ): T {
+        val claims = synchronized(entries) {
+            gids.distinct().sorted().mapNotNull { gid ->
+                val entry = entries.getOrPut(gid, ::Entry)
+                if (entry.export != null || entry.users != 0 || entry.jobs.any { !it.isCompleted }) null else gid to reserve(entry)
+            }
+        }
+        try {
+            val idle = claims.map { it.first }.filter { isIdle(it) }.toSet()
+            val quiet = synchronized(entries) { idle.filterTo(mutableSetOf()) { gid -> entries.getValue(gid).jobs.none { !it.isCompleted } } }
+            return action(quiet)
+        } finally {
+            release(claims)
+        }
+    }
+
+    // Removal may stop a live download. Wait only for other exclusive operations,
+    // then block new readers and queue requests until the selected files are removed.
+    suspend fun <T> withRemoval(gids: Collection<Long>, action: suspend () -> T): T {
+        val sorted = gids.distinct().sorted()
+        while (true) {
+            val (waiting, claims) = synchronized(entries) {
+                val waiting = sorted.mapNotNull { entries[it]?.export }
+                waiting to if (waiting.isEmpty()) sorted.map { it to reserve(entries.getOrPut(it, ::Entry)) } else emptyList()
+            }
+            if (waiting.isNotEmpty()) {
+                waiting.forEach { it.await() }
+                continue
+            }
+            try {
+                return action()
+            } finally {
+                release(claims)
+            }
+        }
+    }
+
+    private fun reserve(entry: Entry) = CompletableDeferred<Unit>().also { entry.export = it }
+
+    private fun release(claims: List<Pair<Long, CompletableDeferred<Unit>>>) {
+        synchronized(entries) {
+            claims.forEach { (gid, _) ->
+                val entry = entries.getValue(gid)
+                entry.export = null
+                cleanup(gid, entry)
+            }
+        }
+        claims.forEach { (_, claim) -> claim.complete(Unit) }
+    }
+
     suspend fun <T> withExport(gid: Long, busyMessage: String, isIdle: suspend () -> Boolean, action: suspend () -> T): T {
-        val entry = synchronized(entries) {
+        val claim = synchronized(entries) {
             val entry = entries.getOrPut(gid, ::Entry)
             if (entry.export != null || entry.users != 0 || entry.jobs.any { !it.isCompleted }) throw GalleryBusyException(busyMessage)
-            entry.export = CompletableDeferred()
-            entry
+            reserve(entry)
         }
         try {
             if (!isIdle()) throw GalleryBusyException(busyMessage)
-            synchronized(entries) { if (entry.jobs.any { !it.isCompleted }) throw GalleryBusyException(busyMessage) }
+            synchronized(entries) { if (entries.getValue(gid).jobs.any { !it.isCompleted }) throw GalleryBusyException(busyMessage) }
             return action()
         } finally {
-            val completed = synchronized(entries) {
-                val completed = entry.export!!
-                entry.export = null
-                cleanup(gid, entry)
-                completed
-            }
-            completed.complete(Unit)
+            release(listOf(gid to claim))
         }
     }
 }

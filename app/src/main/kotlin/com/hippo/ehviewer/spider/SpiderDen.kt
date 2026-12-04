@@ -105,10 +105,10 @@ class SpiderDen(val info: GalleryInfo) {
         if (value == SpiderQueen.MODE_DOWNLOAD) saveAsCbz = Settings.saveAsCbz.value
         mode = value
         if (mode == SpiderQueen.MODE_DOWNLOAD) {
-            if (downloadDir == null) {
+            if (downloadDir?.isDirectory != true) {
                 downloadDir = getGalleryDownloadDir(info).apply { mkdirs() }
             }
-            if (saveAsCbz && tempDownloadDir == null) {
+            if (saveAsCbz && tempDownloadDir?.isDirectory != true) {
                 tempDownloadDir = info.tempDownloadDir!!.apply { mkdirs() }
             }
         }

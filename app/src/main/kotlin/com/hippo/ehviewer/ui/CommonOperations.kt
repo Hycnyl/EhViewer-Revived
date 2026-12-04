@@ -60,7 +60,6 @@ import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.download.downloadDir
 import com.hippo.ehviewer.download.downloadLocation
-import com.hippo.ehviewer.download.tempDownloadDir
 import com.hippo.ehviewer.ui.destinations.ReaderScreenDestination
 import com.hippo.ehviewer.ui.reader.ReaderScreenArgs
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -367,18 +366,7 @@ suspend fun confirmRemoveDownloadRange(list: Collection<DownloadInfo>) {
     val text = appCtx.getString(R.string.download_remove_dialog_message_2, list.size)
     val checked = confirmRemoveDownload(text)
     withIOContext {
-        // Delete
-        DownloadManager.deleteRangeDownload(list.mapToLongArray(DownloadInfo::gid))
-        // Delete image files
-        if (checked) {
-            list.forEach { info ->
-                // Delete file
-                info.downloadDir?.delete()
-                info.tempDownloadDir?.delete()
-                // Remove download path
-                EhDB.removeDownloadDirname(info.gid)
-            }
-        }
+        DownloadManager.deleteRangeDownload(list.mapToLongArray(DownloadInfo::gid), checked)
     }
 }
 
