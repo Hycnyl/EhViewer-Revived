@@ -68,8 +68,7 @@ internal fun copyLocalPageSafely(source: Path, destination: Path) = commitLocalF
 )
 
 internal fun commitLocalFile(openSource: () -> InputStream, destination: Path, checkpoint: () -> Unit) {
-    val parent = destination.parent!!
-    commitLocalFile(openSource, destination, parent / rescueMarkerName(destination.name), parent / ".${destination.name}.${UUID.randomUUID()}.tmp", checkpoint)
+    openSource().use { commitLocalPage(it, destination, checkpoint = checkpoint) }
 }
 
 private fun downloadMarker(name: String) = ".$name.download-incomplete"
@@ -105,13 +104,22 @@ internal fun publishDownloadArchive(temporary: Path, destination: Path, expected
     publishStagedFile(temporary, destination, marker, expected, checkpoint)
 }
 
-private fun commitLocalFile(openSource: () -> InputStream, destination: Path, marker: Path, temporary: Path, checkpoint: () -> Unit) {
+internal fun commitLocalPage(
+    source: InputStream,
+    destination: Path,
+    extension: String? = null,
+    archiveFingerprint: RescueFingerprint? = null,
+    checkpoint: () -> Unit,
+) {
+    val parent = destination.parent!!
+    val marker = parent / rescueMarkerName(destination.name)
+    val temporary = parent / ".${destination.name}.${UUID.randomUUID()}.tmp"
     check(!destination.exists() && !marker.exists() && !temporary.exists()) { "Destination already exists: $destination" }
-    val expected = openSource().use { readRescueBytes(it, checkpoint = checkpoint) }
     try {
-        openSource().use { input ->
-            ParcelFileDescriptor.AutoCloseOutputStream(temporary.openFileDescriptor("wt")).use { readRescueBytes(input, it, checkpoint = checkpoint) }
+        val expected = ParcelFileDescriptor.AutoCloseOutputStream(temporary.openFileDescriptor("wt")).use { output ->
+            readRescueBytes(source, output, extension, checkpoint)
         }
+        check(archiveFingerprint == null || archiveFingerprint == expected) { "Archive entry verification failed" }
         check(temporary.withRescueInput { readRescueBytes(it, checkpoint = checkpoint) } == expected) { "Staging verification failed" }
         publishStagedFile(temporary, destination, marker, expected, checkpoint)
     } finally {

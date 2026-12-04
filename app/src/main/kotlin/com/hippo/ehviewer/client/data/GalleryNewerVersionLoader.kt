@@ -17,6 +17,7 @@ data class GalleryNewerVersionState(
     val isLoading: Boolean = false,
     val isComplete: Boolean = false,
     val diagnostics: GalleryVersionDiagnostics = GalleryVersionDiagnostics(),
+    internal val confirmedMetadata: Map<Long, GalleryVersionMetadata> = emptyMap(),
 ) {
     fun isDirectParent(older: Long, newer: Long) = nodes[newer]?.let { it.parentVerified && it.parent.ref?.gid == older } == true
 }
@@ -277,6 +278,7 @@ class GalleryNewerVersionLoader(
             isLoading = loading,
             isComplete = timeline.complete,
             diagnostics = GalleryVersionDiagnostics(currentStage, issues, requestBudget, requestBudget - remaining, pending),
+            confirmedMetadata = metadata.toMap(),
         )
     }
 

@@ -17,6 +17,8 @@ internal suspend fun fetchSpiderInfo(
     token: String,
     preferMpv: Boolean = EhUtils.isMpvAvailable,
     beforeRequest: suspend () -> Unit = {},
+    knownPages: Int = 0,
+    knownPreviewPerPage: Int = -1,
     preview: suspend (Int) -> GalleryPreviewList = { EhEngine.getPreviewList(EhUrl.getGalleryDetailUrl(gid, token, it)) },
     mpv: suspend () -> List<String> = { EhEngine.getPTokenListFromMpv(gid, token) },
 ): SpiderInfoFetch {
@@ -35,17 +37,28 @@ internal suspend fun fetchSpiderInfo(
         null
     }
 
-    // The MPV parser returns a positional list. The gallery page verifies its length
-    // and supplies the pagination metadata used when MPV is incomplete.
-    val first = getPreview(0)
-    val total = first.total
-    check(total in 1..MAX_RESCUE_PAGES) { "Invalid gallery page count" }
-    val info = SpiderInfo(gid, token, pages = total, previewPerPage = previewPageCapacity(first.previews, 0) ?: -1)
-    if (mpvTokens?.size == total) {
-        mpvTokens.forEachIndexed { index, value ->
-            if (value.isGalleryPageToken()) info.pTokenMap[index] = value
+    fun fromMpv(total: Int, capacity: Int): SpiderInfo {
+        val info = SpiderInfo(gid, token, total, previewPerPage = capacity)
+        if (mpvTokens?.size == total) {
+            mpvTokens.forEachIndexed { index, value ->
+                if (value.isGalleryPageToken()) info.pTokenMap[index] = value
+            }
         }
+        return info
     }
+
+    val capacity = knownPreviewPerPage.takeIf { it in 1..MAX_RESCUE_PAGES } ?: -1
+    val verifiedMpv = knownPages.takeIf { it in 1..MAX_RESCUE_PAGES && mpvTokens?.size == it }?.let { fromMpv(it, capacity) }
+    if (verifiedMpv != null && verifiedMpv.pTokenMap.size == knownPages) return SpiderInfoFetch(verifiedMpv)
+
+    val first = runSuspendCatching {
+        getPreview(0).also { check(it.total in 1..MAX_RESCUE_PAGES) { "Invalid gallery page count" } }
+    }.getOrElse { error ->
+        if (verifiedMpv != null && verifiedMpv.pTokenMap.isNotEmpty()) return SpiderInfoFetch(verifiedMpv, error)
+        throw error
+    }
+    val total = first.total
+    val info = fromMpv(total, previewPageCapacity(first.previews, 0) ?: capacity)
     if (info.pTokenMap.size == total) return SpiderInfoFetch(info)
 
     fun addPreviews(batch: GalleryPreviewList) {

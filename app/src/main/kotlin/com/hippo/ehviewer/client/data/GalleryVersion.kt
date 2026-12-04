@@ -277,3 +277,27 @@ internal fun orderGalleryVersions(
     }
     return order to false
 }
+
+
+/** Only verified Parent links establish membership, in either direction. */
+internal fun relatedVersionRefs(nodes: Map<Long, GalleryVersionNode>, target: GalleryVersionRef): List<GalleryVersionRef> {
+    if (!target.canRequest || nodes[target.gid]?.ref != target) return emptyList()
+    val children = nodes.values.filter { node ->
+        val parent = node.parent.ref
+        node.ref.canRequest && node.parentVerified && parent != null &&
+            nodes[parent.gid]?.ref?.let { it.canRequest && (parent.token == null || it.token == parent.token) } == true
+    }.groupBy { it.parent.ref!!.gid }
+    val parentByChild = children.values.flatten().associate { it.ref.gid to it.parent.ref!!.gid }
+    val pending = ArrayDeque<Long>().apply { add(target.gid) }
+    val seen = linkedSetOf<Long>()
+    while (pending.isNotEmpty()) {
+        val gid = pending.removeFirst()
+        if (!seen.add(gid)) continue
+        parentByChild[gid]?.let(pending::add)
+        children[gid].orEmpty().forEach { pending.add(it.ref.gid) }
+    }
+    // A gallery can have one parent. A cycle makes the relation ambiguous.
+    val edgeCount = seen.count { parentByChild[it] in seen }
+    if (edgeCount >= seen.size) return emptyList()
+    return seen.filter { it != target.gid }.sorted().map { nodes.getValue(it).ref }
+}
