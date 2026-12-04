@@ -51,6 +51,7 @@ import com.ehviewer.core.util.logcat
 import com.ehviewer.core.util.mapNotNull
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
+import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.exception.FatalException
 import com.hippo.ehviewer.spider.COMIC_INFO_FILE
 import com.hippo.ehviewer.spider.SpeedTracker
@@ -158,6 +159,37 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     }
 
     private val sortMutex = Mutex()
+
+    internal suspend fun snapshotSpiderInfoRefresh(): Pair<Path, List<SpiderInfoRefreshTarget>> = sortMutex.withLock {
+        val root = downloadLocation
+        val targets = downloadInfoList.map { item ->
+            SpiderInfoRefreshTarget(item, item.token, item.dirname ?: EhDB.getDownloadDirname(item.gid), EhUtils.getSuitableTitle(item))
+        }
+        root to targets
+    }
+
+    internal suspend fun <T> withSpiderInfoRefreshTarget(
+        root: Path,
+        target: SpiderInfoRefreshTarget,
+        action: suspend (Path, DownloadInfo) -> T,
+    ): T = withCachedPageExport(target.gid, "Gallery is in use") {
+        sortMutex.withLock {
+            val live = mAllInfoMap[target.gid] ?: throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
+            val name = target.dirname ?: throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
+            if (live !== target.registration || live.token != target.token || root != downloadLocation ||
+                (live.dirname != null && live.dirname != name) || EhDB.getDownloadDirname(target.gid) != name ||
+                EhDB.directoryOwnedByAnotherDownload(name, target.gid)
+            ) {
+                throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
+            }
+            val directory = root / name
+            if (directory.parent != root || directory.name != name || name == "." || name == ".." || !root.isDirectory) {
+                throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
+            }
+            action(directory, live)
+        }
+    }
+
     private val sortMode
         get() = SortMode.from(Settings.downloadSortMode.value)
 
@@ -268,8 +300,8 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
             // Add to all download list and map
             sortMutex.withLock {
                 allInfoList.insertWith(info, sortMode.comparator())
+                mAllInfoMap[galleryInfo.gid] = info
             }
-            mAllInfoMap[galleryInfo.gid] = info
 
             // Add to wait list
             mWaitList.add(info)
@@ -537,17 +569,14 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     suspend fun deleteDownload(gid: Long, deleteFiles: Boolean = false) {
         mutex.withLock { stopDownloadInternal(gid) }
-        val info = mAllInfoMap[gid]
+        val info = sortMutex.withLock {
+            val item = mAllInfoMap[gid] ?: return@withLock null
+            EhDB.removeDownloadInfo(item)
+            allInfoList.remove(item)
+            mAllInfoMap.remove(item.gid)
+            item
+        }
         if (info != null) {
-            // Remove from DB
-            EhDB.removeDownloadInfo(info)
-
-            // Remove all list and map
-            sortMutex.withLock {
-                allInfoList.remove(info)
-            }
-            mAllInfoMap.remove(info.gid)
-
             // Update listener
             mutableNotifyFlow.emit(info)
 
@@ -564,12 +593,11 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     suspend fun deleteRangeDownload(gidList: LongArray) {
         mutex.withLock { stopRangeDownloadInternal(gidList) }
-        val list = gidList.mapNotNull { gid ->
-            mAllInfoMap.remove(gid)
-        }
-        EhDB.removeDownloadInfo(list)
-        sortMutex.withLock {
-            allInfoList.removeAll(list.toSet())
+        val list = sortMutex.withLock {
+            val items = gidList.mapNotNull { gid -> mAllInfoMap.remove(gid) }
+            EhDB.removeDownloadInfo(items)
+            allInfoList.removeAll(items.toSet())
+            items
         }
 
         // Update listener

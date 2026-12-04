@@ -760,4 +760,22 @@
     <string name="combined_error_favnote">請在收藏夾搜尋中使用 favnote:。</string>
     <string name="combined_error_temp">臨時標籤無法依命名空間搜尋。</string>
     <string name="combined_delete">刪除搜尋組合「%1$s」？</string>
+    <string name="spider_info_refresh">重新取得 .ehviewer</string>
+    <string name="spider_info_refresh_summary">重新取得下載畫廊的頁面指紋，用於資料復原和增量下載。</string>
+    <string name="spider_info_refresh_confirm">要連線為所有下載項目補全並更新 .ehviewer 嗎？下載項目越多，所需時間越長。</string>
+    <string name="spider_info_refresh_progress">已處理 %1$d / %2$d · 剩餘 %3$d</string>
+    <string name="spider_info_refresh_counts">完整更新 %1$d · 新建 %2$d · 部分補全 %3$d\n無法取得 %4$d · 待處理 %5$d</string>
+    <string name="spider_info_refresh_cancel">取消更新</string>
+    <string name="spider_info_refresh_cancelling">正在取消…</string>
+    <string name="spider_info_refresh_cancelled">已取消更新</string>
+    <string name="spider_info_refresh_failed">無法完成更新</string>
+    <string name="spider_info_refresh_again">再次更新</string>
+    <string name="spider_info_refresh_close">關閉</string>
+    <string name="spider_info_refresh_active">畫廊正在使用，請稍後重試。</string>
+    <string name="spider_info_refresh_directory">下載資料夾無法存取或已更改</string>
+    <string name="spider_info_refresh_identity">無法確認畫廊身分</string>
+    <string name="spider_info_refresh_request">無法存取畫廊或請求失敗</string>
+    <string name="spider_info_refresh_incomplete">僅取得部分頁面中繼資料</string>
+    <string name="spider_info_refresh_storage">無法儲存 .ehviewer</string>
+    <string name="spider_info_refresh_cache">已儲存 .ehviewer，快取更新失敗。</string>
 </resources>

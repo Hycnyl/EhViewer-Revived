@@ -76,13 +76,13 @@ internal class GalleryWorkGate {
     suspend fun <T> withExport(gid: Long, busyMessage: String, isIdle: suspend () -> Boolean, action: suspend () -> T): T {
         val entry = synchronized(entries) {
             val entry = entries.getOrPut(gid, ::Entry)
-            check(entry.export == null && entry.users == 0 && entry.jobs.none { !it.isCompleted }) { busyMessage }
+            if (entry.export != null || entry.users != 0 || entry.jobs.any { !it.isCompleted }) throw GalleryBusyException(busyMessage)
             entry.export = CompletableDeferred()
             entry
         }
         try {
-            check(isIdle()) { busyMessage }
-            synchronized(entries) { check(entry.jobs.none { !it.isCompleted }) { busyMessage } }
+            if (!isIdle()) throw GalleryBusyException(busyMessage)
+            synchronized(entries) { if (entry.jobs.any { !it.isCompleted }) throw GalleryBusyException(busyMessage) }
             return action()
         } finally {
             val completed = synchronized(entries) {
@@ -95,5 +95,7 @@ internal class GalleryWorkGate {
         }
     }
 }
+
+internal class GalleryBusyException(message: String) : IllegalStateException(message)
 
 internal val galleryWorkGate = GalleryWorkGate()

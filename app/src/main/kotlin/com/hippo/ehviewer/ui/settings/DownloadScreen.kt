@@ -246,6 +246,8 @@ fun AnimatedVisibilityScope.DownloadScreen(navigator: DestinationsNavigator) = S
                     launchSnackbar(string(R.string.settings_download_reload_metadata_failed, it.displayString()))
                 }
             }
+            SpiderInfoRefreshPreference()
+
             val restoreFailed = stringResource(id = R.string.settings_download_restore_failed)
             WorkPreference(
                 title = stringResource(id = R.string.settings_download_restore_download_items),
