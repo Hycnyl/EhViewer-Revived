@@ -105,3 +105,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 回归测试发现独立 SAF 夹具进程没有应用内 Kotlin 运行库。已将测试实现改为纯 Android SDK，继续验证物理路径与 SAF 中断恢复。产品源代码与通过 JVM 的候选一致。
 - 修正测试夹具后的候选是 `4c2d3fcbe4980e2836487cfa2958d3cb3b32fb19`。[定向 JVM](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47275582960) · [Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47275582923) · [正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47275569746)。之前的[缓存清理检查](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47274108453)通过；两次候选的应用源码一致。
 - 定向 JVM 和 Room 兼容性比对已通过。正式构建 `47275569746` 成功重采两套阅读器的 Baseline Profile，并产出五个未签名包（Artifact `15815912202`）。Android 35 作业曾因 Maven Central 返回 429 未启动测试，已重跑同一候选，待通过后继续签名发布。
+- [签名交接](/Hycnyl/EhViewer-Revived/actions/runs/47314271805) 已建立，先等待 Android 35 同一候选的重跑结果，再处理正式构建产物和正式发布。签名与发布均以 `4c2d3fcbe4980e2836487cfa2958d3cb3b32fb19` 为来源。
