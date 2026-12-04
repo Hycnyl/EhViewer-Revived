@@ -66,6 +66,8 @@ import okio.Path
 
 class SpiderDen(val info: GalleryInfo) {
     private val gid = info.gid
+
+    @Volatile
     var downloadDir: Path? = null
         private set
 

@@ -20,7 +20,7 @@ import androidx.annotation.IntDef
 import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.partially1
-import com.ehviewer.core.files.find
+import com.ehviewer.core.files.isDirectory
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.GalleryInfo
 import com.ehviewer.core.model.GalleryPreview
@@ -49,9 +49,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -165,6 +168,13 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         get() = this::spiderInfo.isInitialized && this::pageStates.isInitialized
 
     private val updateLock = Mutex()
+    private val spiderInfoLock = Any()
+    private val spiderInfoWriteLock = Mutex()
+    private val checkpointRequests = Channel<Unit>(Channel.CONFLATED)
+    private var spiderInfoRevision = 0L
+    private var cachedRevision = -1L
+    private var writtenDirectory: Path? = null
+    private var writtenRevision = -1L
 
     @Volatile
     private var downloadAttempt: Job? = null
@@ -175,12 +185,14 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     fun startDownload() {
         val attempt = launch(start = CoroutineStart.LAZY) {
             val failed = mFinishedPages.load() != size || spiderDen.archive(size)
+            writeSpiderInfoToLocal(forceDirectory = true)
             notifyAllPageDownloaded(coroutineContext.job, failed)
         }
         downloadAttempt = attempt
         launch {
             updateMode().onFailure { error ->
                 logcat(error)
+                writeSpiderInfoToLocal()
                 notifyAllPageDownloaded(attempt, failed = true)
             }
         }
@@ -194,6 +206,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             appliedAttempt = null
             previous?.cancelAndJoin()
             mWorkerScope.leaveDownloadMode()
+            if (previous != null || spiderDen.mode == MODE_DOWNLOAD) writeSpiderInfoToLocal()
 
             val attempt = downloadAttempt
             spiderDen.setMode(if (attempt == null) MODE_READ else MODE_DOWNLOAD)
@@ -239,8 +252,14 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     private suspend fun doPrepare() {
         spiderDen.initDownloadDirIfExist()
         val pages = Either.catch {
-            spiderInfo = readSpiderInfoFromLocal() ?: readSpiderInfoFromInternet()
-            spiderInfo.pages
+            val local = readMergedSpiderInfo(galleryInfo.gid, galleryInfo.token, spiderDen.downloadDir?.resolve(SPIDER_INFO_FILENAME))
+            val info = local?.forLocalReading(galleryInfo)?.takeIf { it.pages > 0 }
+                ?: readSpiderInfoFromInternet().mergeMissingFrom(local)
+            synchronized(spiderInfoLock) {
+                spiderInfo = info
+                markSpiderInfoChanged()
+            }
+            info.pages
         }.getOrElse {
             logcat(it)
             galleryInfo.pages
@@ -259,12 +278,11 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                 updateLock.withLock {
                     appliedAttempt?.join()
                     val wasDownloading = mWorkerScope.isDownloadMode
-                    mWorkerScope.leaveDownloadMode()
-                    if (!spiderDen.postArchive()) {
-                        if (wasDownloading) {
-                            runSuspendCatching { spiderDen.writeComicInfo() }.onFailure { logcat(it) }
-                        }
-                        runSuspendCatching { writeSpiderInfoToLocal() }.onFailure { logcat(it) }
+                    mWorkerScope.stop()
+                    prepareJob.cancelAndJoin()
+                    writeSpiderInfoToLocal()
+                    if (!spiderDen.postArchive() && wasDownloading) {
+                        runSuspendCatching { spiderDen.writeComicInfo() }.onFailure { logcat(it) }
                     }
                 }
             } finally {
@@ -323,26 +341,22 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
     }
 
-    private fun readSpiderInfoFromLocal(): SpiderInfo? = spiderDen.downloadDir?.run {
-        find(SPIDER_INFO_FILENAME)?.let { file ->
-            readCompatFromPath(file)?.takeIf {
-                it.gid == galleryInfo.gid && it.token == galleryInfo.token
-            }?.forLocalReading(galleryInfo)
-        }
-    }
-        ?: readFromCache(galleryInfo.gid)?.takeIf { it.gid == galleryInfo.gid && it.token == galleryInfo.token }?.forLocalReading(galleryInfo)
-
-    private fun readPreviews(previews: List<GalleryPreview>, index: Int, spiderInfo: SpiderInfo) {
-        if (index == 0) {
-            spiderInfo.previewPerPage = previews.size
-        } else {
-            spiderInfo.previewPerPage = previews[0].position / index
-        }
-        previews.forEach {
-            if (it.pToken.isNotEmpty()) {
-                spiderInfo.pTokenMap[it.position] = it.pToken
+    private fun readPreviews(previews: List<GalleryPreview>, index: Int, info: SpiderInfo): Boolean {
+        var changed = false
+        previewPageCapacity(previews, index)?.let { capacity ->
+            if (capacity != info.previewPerPage) {
+                info.previewPerPage = capacity
+                changed = true
             }
         }
+        previews.forEach { preview ->
+            if (preview.position in 0 until info.pages && preview.pToken.isGalleryPageToken() &&
+                info.pTokenMap.put(preview.position, preview.pToken) != preview.pToken
+            ) {
+                changed = true
+            }
+        }
+        return changed
     }
 
     private suspend fun readSpiderInfoFromInternet() = EhEngine.getPreviewList(
@@ -358,26 +372,15 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     suspend fun getPTokenFromMultiPageViewer(index: Int): String? {
         if (!isMpvAvailable) return null
         return runSuspendCatching {
-            EhEngine.getPTokenListFromMpv(galleryInfo.gid, galleryInfo.token).forEachIndexed { index, s ->
-                spiderInfo.pTokenMap[index] = s
-            }
-            spiderInfo.pTokenMap[index]
-        }.getOrElse {
-            logcat(it)
-            null
-        }
-    }
-
-    suspend fun getPTokenFromInternet(index: Int): String? {
-        val previewIndex = if (spiderInfo.previewPerPage > 0) {
-            index / spiderInfo.previewPerPage
-        } else {
-            0
-        }
-        val url = getGalleryDetailUrl(galleryInfo.gid, galleryInfo.token, previewIndex)
-        return runSuspendCatching {
-            EhEngine.getPreviewList(url).run {
-                readPreviews(previews, previewIndex, spiderInfo)
+            val tokens = EhEngine.getPTokenListFromMpv(galleryInfo.gid, galleryInfo.token)
+            synchronized(spiderInfoLock) {
+                var changed = false
+                for ((page, token) in tokens.withIndex()) {
+                    if (page < spiderInfo.pages && token.isGalleryPageToken() && spiderInfo.pTokenMap.put(page, token) != token) {
+                        changed = true
+                    }
+                }
+                if (changed) markSpiderInfoChanged()
                 spiderInfo.pTokenMap[index]
             }
         }.getOrElse {
@@ -386,11 +389,52 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
     }
 
-    @Synchronized
-    private fun writeSpiderInfoToLocal() {
-        if (!isReady) return
-        spiderDen.downloadDir?.run { spiderInfo.write(resolve(SPIDER_INFO_FILENAME)) }
-        spiderInfo.saveToCache()
+    suspend fun getPTokenFromInternet(index: Int): String? {
+        val previewIndex = synchronized(spiderInfoLock) {
+            spiderInfo.previewPerPage.takeIf { it > 0 }?.let { index / it } ?: 0
+        }
+        val url = getGalleryDetailUrl(galleryInfo.gid, galleryInfo.token, previewIndex)
+        return runSuspendCatching {
+            val result = EhEngine.getPreviewList(url)
+            synchronized(spiderInfoLock) {
+                if (readPreviews(result.previews, previewIndex, spiderInfo)) markSpiderInfoChanged()
+                spiderInfo.pTokenMap[index]
+            }
+        }.getOrElse {
+            logcat(it)
+            null
+        }
+    }
+
+    // Called with spiderInfoLock held. A conflated request bounds writes during fast downloads.
+    private fun markSpiderInfoChanged() {
+        spiderInfoRevision++
+        checkpointRequests.trySend(Unit)
+    }
+
+    private suspend fun writeSpiderInfoToLocal(forceDirectory: Boolean = false) {
+        spiderInfoWriteLock.withLock {
+            val directory = spiderDen.downloadDir
+            val (snapshot, revision) = synchronized(spiderInfoLock) {
+                if (!this::spiderInfo.isInitialized) return@withLock
+                if (spiderInfoRevision == cachedRevision &&
+                    (directory == null || (!forceDirectory && writtenDirectory == directory && writtenRevision == spiderInfoRevision))
+                ) {
+                    return@withLock
+                }
+                with(spiderInfo) { SpiderInfo(gid, token, pages, HashMap(pTokenMap), previewPerPage, cachedPageCount) } to spiderInfoRevision
+            }
+            if (directory != null && (forceDirectory || writtenDirectory != directory || writtenRevision != revision)) {
+                runSuspendCatching {
+                    check(directory.isDirectory) { "Download directory is unavailable" }
+                    snapshot.writeSafely(directory / SPIDER_INFO_FILENAME)
+                }.onSuccess {
+                    writtenDirectory = directory
+                    writtenRevision = revision
+                }.onFailure { logcat(it) }
+            }
+            if (cachedRevision != revision && snapshot.saveToCache()) cachedRevision = revision
+        }
     }
 
     private fun isStateDone(state: Int): Boolean = state == STATE_FINISHED || state == STATE_FAILED
@@ -503,6 +547,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
 
     private val mWorkerScope = object {
         private val jobs = hashMapOf<Int, Job>()
+        private var stopped = false
         private val semaphore = Semaphore(Settings.multiThreadDownload.value)
         private val pTokenLock = Mutex()
         private var showKey: String? = null
@@ -530,6 +575,16 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             synchronized(jobs) { downloadWorkers = null }
         }
 
+        suspend fun stop() {
+            val pending = synchronized(jobs) {
+                stopped = true
+                jobs.values.toList().also { jobs.clear() }
+            }
+            pending.cancelAll()
+            leaveDownloadMode()
+            pending.joinAll()
+        }
+
         fun updateRAList(list: List<Int>, aliveBound: IntRange = 0..Int.MAX_VALUE) = synchronized(jobs) {
             if (isDownloadMode) return@synchronized
             jobs.forEach { (i, job) ->
@@ -545,6 +600,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
 
         private fun doLaunchDownloadJob(index: Int, force: Boolean, orgImg: Boolean = false) {
+            if (stopped) return
             val currentJob = jobs[index]
             val skipHath = force && !orgImg && currentJob?.isActive == true
             if (force) currentJob?.cancel(CancellationException(FORCE_RETRY))
@@ -587,7 +643,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         private suspend fun doInJob(index: Int, force: Boolean, orgImg: Boolean, skipHath: Boolean) {
             suspend fun getPToken(index: Int): String? {
                 if (!isReady || index !in 0 until size) return null
-                return spiderInfo.pTokenMap[index]
+                return synchronized(spiderInfoLock) { spiderInfo.pTokenMap[index] }
                     ?: getPTokenFromMultiPageViewer(index)
                     ?: getPTokenFromInternet(index)
                     // Preview size may changed, so try to get pToken twice
@@ -697,8 +753,11 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
                 if (it is FatalException) notifyFatal(it)
                 error = it.displayString()
                 if (error == "Invalid page.") {
-                    pTokenLock.withLock {
-                        spiderInfo.pTokenMap.remove(index)
+                    synchronized(spiderInfoLock) {
+                        if (spiderInfo.pTokenMap[index] == pToken) {
+                            spiderInfo.pTokenMap.remove(index)
+                            markSpiderInfoChanged()
+                        }
                     }
                 }
             }
@@ -706,6 +765,16 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         }
     }
     private val pTokenFailedMessage = appCtx.getString(R.string.error_get_ptoken_error)
+
+    init {
+        launch {
+            while (true) {
+                checkpointRequests.receive()
+                delay(8_000)
+                writeSpiderInfoToLocal()
+            }
+        }
+    }
 }
 
 private val Url509Regex = Regex("https://(?:ehgt\\.org/|exhentai\\.org/im)g/509s?\\.gif")

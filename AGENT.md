@@ -99,3 +99,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 ## 本轮临时进度
 
 - 1.17.33 已审查 SpiderQueen 生命周期、CBZ 归档、下载目录归属及缓存读写。已定位 CBZ 清理成功后跳过 .ehviewer 写入的路径。先完成独立持久化与安全存储，再实现联网获取、批量刷新、定向验证及发布。
+- 候选已加入 CBZ 完成前保存、暂停/退出检查点、1 GiB 缓存、普通路径原子替换和 SAF 备份回读，以及 MPV/预览分页获取。正在完成下载列表刷新及界面。
