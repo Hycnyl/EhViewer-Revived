@@ -102,3 +102,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 候选已加入 CBZ 完成前保存、暂停/退出检查点、1 GiB 缓存、普通路径原子替换和 SAF 备份回读，以及 MPV/预览分页获取。正在完成下载列表刷新及界面。
 - 已加入下载设置入口及逐画廊刷新。正在验证旧 CBZ 补建、完整及部分结果、安全提交失败与并发协调。
 - 候选源码 `cc50defe2cd569f75e13bc984e2f663725d4efee` 已进入 main；定向 JVM 测试通过，代码格式及 Room 模型和 schema 核对通过。[JVM](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47273751779) · [Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47273751854) · [缓存清理](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47274108453) · [正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47274108548)。等待设备回归和五包构建，随后使用现有 Secrets 签名和发布。
+- 回归测试发现独立 SAF 夹具进程没有应用内 Kotlin 运行库。已将测试实现改为纯 Android SDK，继续验证物理路径与 SAF 中断恢复。产品源代码与通过 JVM 的候选一致。
