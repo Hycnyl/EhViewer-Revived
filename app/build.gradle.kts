@@ -44,8 +44,8 @@ android {
     defaultConfig {
         applicationId = "moe.hycnyl.ehviewer"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 180108
-        versionName = "1.17.33"
+        versionCode = 180109
+        versionName = "1.17.34"
         // versionNameSuffix = "-SNAPSHOT"
         buildConfigField("String", "RAW_VERSION_NAME", "\"$versionName${versionNameSuffix.orEmpty()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"$commitSha\"")

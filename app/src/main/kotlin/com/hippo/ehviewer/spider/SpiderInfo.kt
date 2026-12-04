@@ -11,6 +11,7 @@ import com.hippo.ehviewer.coil.existingDataFiles
 import com.hippo.ehviewer.coil.read
 import com.hippo.ehviewer.ktbuilder.diskCache
 import com.hippo.ehviewer.legacy.readLegacySpiderInfo
+import kotlinx.io.Buffer
 import kotlinx.io.readByteArray
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.cbor.Cbor
@@ -42,7 +43,7 @@ private val cbor = Cbor {
 }
 
 internal fun SpiderInfo.encodeForStorage(): ByteArray {
-    val stored = if (cachedPageCount > 0) SpiderInfo(gid, token, 0, pTokenMap, previewPerPage, cachedPageCount) else this
+    val stored = if (pages == storedPages) this else SpiderInfo(gid, token, storedPages, pTokenMap, previewPerPage, cachedPageCount)
     return cbor.encodeToByteArray(stored)
 }
 
@@ -56,23 +57,27 @@ fun SpiderInfo.write(file: Path) {
 internal val SpiderInfo.authoritativePages: Int
     get() = pages.takeIf { cachedPageCount == 0 && it in 1..MAX_RESCUE_PAGES } ?: 0
 
-internal fun SpiderInfo.mergeMissingFrom(older: SpiderInfo?): SpiderInfo {
-    val compatible = older?.takeIf {
-        it.gid == gid && it.token == token &&
-            (authoritativePages == 0 || it.authoritativePages == 0 || it.authoritativePages == authoritativePages) &&
-            (it.authoritativePages == 0 || it.authoritativePages >= cachedPageCount)
-    }
-    val total = authoritativePages.takeIf { it > 0 } ?: compatible?.authoritativePages ?: 0
-    val localRange = if (total > 0) 0 else rescuePageCount(cachedPageCount, compatible?.cachedPageCount ?: 0)
-    val limit = rescuePageCount(total, localRange).takeIf { it > 0 } ?: MAX_RESCUE_PAGES
+private val SpiderInfo.storedPages get() = if (cachedPageCount > 0) 0 else pages
+
+internal fun SpiderInfo.sameStoredMetadata(other: SpiderInfo?): Boolean = other != null &&
+    gid == other.gid && token == other.token && storedPages == other.storedPages &&
+    cachedPageCount == other.cachedPageCount && previewPerPage == other.previewPerPage && pTokenMap == other.pTokenMap
+
+internal fun SpiderInfo.mergeMissingFrom(older: List<SpiderInfo>): SpiderInfo {
+    val sources = listOf(this) + older.filter { it.gid == gid && it.token == token }
+    val total = sources.firstOrNull { it.authoritativePages > 0 }?.authoritativePages ?: 0
+    val compatible = sources.filter { it.authoritativePages == 0 || it.authoritativePages == total }
+        .sortedByDescending { it.authoritativePages > 0 }
+    val localRange = if (total > 0) 0 else compatible.maxOf { rescuePageCount(0, it.cachedPageCount) }
+    val limit = maxOf(total, localRange).takeIf { it > 0 } ?: MAX_RESCUE_PAGES
     val tokens = hashMapOf<Int, String>()
-    compatible?.pTokenMap?.forEach { (index, token) ->
-        if (index in 0 until limit && token.isGalleryPageToken()) tokens[index] = token
+    for (source in compatible) {
+        if (tokens.size == limit) break
+        for ((index, pToken) in source.pTokenMap) {
+            if (index in 0 until limit && index !in tokens && pToken.isGalleryPageToken()) tokens[index] = pToken
+        }
     }
-    pTokenMap.forEach { (index, token) ->
-        if (index in 0 until limit && token.isGalleryPageToken()) tokens[index] = token
-    }
-    val previews = previewPerPage.takeIf { it in 1..MAX_RESCUE_PAGES } ?: compatible?.previewPerPage ?: -1
+    val previews = compatible.firstOrNull { it.previewPerPage in 1..MAX_RESCUE_PAGES }?.previewPerPage ?: -1
     return SpiderInfo(gid, token, total, tokens, previews, localRange)
 }
 
@@ -83,14 +88,13 @@ internal fun SpiderInfo.forLocalReading(info: GalleryInfo): SpiderInfo {
     return SpiderInfo(gid, token, verified ?: cachedPageCount, pTokenMap, previewPerPage, if (verified == null) cachedPageCount else 0)
 }
 
-fun SpiderInfo.saveToCache(): Boolean = runCatching {
-    val key = gid.toString()
-    val bytes = encodeForStorage()
-    spiderInfoCache.edit(key) {
+fun SpiderInfo.saveToCache(): Boolean = saveToCache(null)
+
+internal fun SpiderInfo.saveToCache(encoded: ByteArray?): Boolean = runCatching {
+    val bytes = encoded ?: encodeForStorage()
+    spiderInfoCache.edit(gid.toString()) {
         data.write { write(bytes) }
-    } && spiderInfoCache.read(key) {
-        data.read { readByteArray().contentEquals(bytes) }
-    } == true
+    }
 }.onFailure { logcat(it) }.getOrDefault(false)
 
 private val spiderInfoCache by lazy {
@@ -100,35 +104,33 @@ private val spiderInfoCache by lazy {
     }
 }
 
-private fun readCachedSpiderInfo(gid: Long): Pair<SpiderInfo, Long>? = spiderInfoCache.read(gid.toString()) {
-    runCatching {
+internal fun readCachedSpiderInfo(gid: Long): Pair<SpiderInfo, Long>? = runCatching {
+    spiderInfoCache.read(gid.toString()) {
         data.read { decodeSpiderInfo(readByteArray()) } to (data.metadataOrNull()?.lastModifiedAtMillis ?: 0)
-    }.onFailure { logcat(it) }.getOrNull()
-}
+    }
+}.onFailure { logcat("SpiderInfo", it) }.getOrNull()
 
 fun readFromCache(gid: Long): SpiderInfo? = readCachedSpiderInfo(gid)?.first
 
-fun readCompatFromPath(file: Path): SpiderInfo? {
-    val source = file.readableSpiderInfoPath()
-    return runCatching {
-        source.read { decodeSpiderInfo(readByteArray()) }
-    }.getOrNull() ?: runCatching {
-        source.readLegacySpiderInfo()
-    }.getOrNull()
-}
+internal fun decodeCompatibleSpiderInfo(bytes: ByteArray): SpiderInfo? = runCatching {
+    decodeSpiderInfo(bytes)
+}.getOrNull() ?: runCatching {
+    Buffer().apply { write(bytes) }.readLegacySpiderInfo()
+}.getOrNull()
 
-internal fun readMergedSpiderInfo(gid: Long, token: String, file: Path?): SpiderInfo? {
-    val local = file?.let(::readCompatFromPath)?.takeIf { it.gid == gid && it.token == token }
-    val cached = runCatching { readCachedSpiderInfo(gid) }.onFailure { logcat("SpiderInfo", it) }.getOrNull()
-        ?.takeIf { (info, _) -> info.gid == gid && info.token == token }
-    if (local == null) return cached?.first?.mergeMissingFrom(null)
-    val localTime = file.readableSpiderInfoPath().metadataOrNull()?.lastModifiedAtMillis ?: 0L
-    val newer = cached?.takeIf { (info, time) ->
-        time > localTime &&
-            (local.authoritativePages == 0 || info.authoritativePages == 0 || info.authoritativePages == local.authoritativePages) &&
-            (info.authoritativePages == 0 || info.authoritativePages >= local.cachedPageCount)
-    }?.first
-    return newer?.mergeMissingFrom(local) ?: local.mergeMissingFrom(cached?.first)
+fun readCompatFromPath(file: Path): SpiderInfo? = SpiderInfoFile(file).info
+
+/** Order matching copies before merging. A different authoritative total keeps the download copy first. */
+internal fun storedSpiderInfoSources(gid: Long, token: String, file: SpiderInfoFile?, cache: Pair<SpiderInfo, Long>?): List<SpiderInfo> {
+    val local = file?.info?.takeIf { it.gid == gid && it.token == token }
+    val cached = cache?.first?.takeIf { it.gid == gid && it.token == token }
+    if (local == null || cached == null) return listOfNotNull(local, cached)
+    val cacheFirst = if (local.authoritativePages == cached.authoritativePages) {
+        cache.second > file.lastModifiedAt
+    } else {
+        local.authoritativePages == 0
+    }
+    return if (cacheFirst) listOf(cached, local) else listOf(local, cached)
 }
 
 internal fun readCachedSpiderPageCounts(checkpoint: () -> Unit): Map<Long, Int> = buildMap {

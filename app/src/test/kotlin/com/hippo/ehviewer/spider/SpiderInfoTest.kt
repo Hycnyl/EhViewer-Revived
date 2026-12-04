@@ -78,7 +78,7 @@ class SpiderInfoTest {
         assertTrue(result.failure is IOException)
         assertEquals((0..5).toSet(), result.info.pTokenMap.keys)
         val previous = SpiderInfo(3, "abcdef1234", 7, mutableMapOf(0 to "ffffffffff", 6 to "123456789a"))
-        val merged = result.info.mergeMissingFrom(previous)
+        val merged = result.info.mergeMissingFrom(listOf(previous))
         assertEquals(token(0), merged.pTokenMap[0])
         assertEquals("123456789a", merged.pTokenMap[6])
     }
@@ -95,7 +95,7 @@ class SpiderInfoTest {
     @Test
     fun preservesRescueBoundsAndDiscardsTokensFromOtherIdentitiesOrTotals() {
         val rescue = SpiderInfo(9, "abcdef1234", 0, mutableMapOf(6 to token(6)), cachedPageCount = 7)
-        val copy = decodeSpiderInfo(rescue.mergeMissingFrom(null).encodeForStorage())
+        val copy = decodeSpiderInfo(rescue.mergeMissingFrom(emptyList()).encodeForStorage())
         assertEquals(0, copy.pages)
         assertEquals(7, copy.cachedPageCount)
         assertEquals(rescue.pTokenMap, copy.pTokenMap)
@@ -103,12 +103,36 @@ class SpiderInfoTest {
         val other = SpiderInfo(9, "23456789ab", 7, mutableMapOf(1 to token(1)))
         val oldTotal = SpiderInfo(9, "abcdef1234", 6, mutableMapOf(2 to token(2)))
         val fresh = SpiderInfo(9, "abcdef1234", 7, mutableMapOf(0 to token(0)))
-        assertEquals(fresh.pTokenMap, fresh.mergeMissingFrom(other).pTokenMap)
-        assertEquals(fresh.pTokenMap, fresh.mergeMissingFrom(oldTotal).pTokenMap)
-        assertEquals(rescue.pTokenMap, rescue.mergeMissingFrom(oldTotal).pTokenMap)
-        assertEquals(7, rescue.mergeMissingFrom(oldTotal).cachedPageCount)
+        assertEquals(fresh.pTokenMap, fresh.mergeMissingFrom(listOf(other)).pTokenMap)
+        assertEquals(fresh.pTokenMap, fresh.mergeMissingFrom(listOf(oldTotal)).pTokenMap)
+        val verified = rescue.mergeMissingFrom(listOf(oldTotal))
+        assertEquals(6, verified.authoritativePages)
+        assertEquals(oldTotal.pTokenMap, verified.pTokenMap)
 
         val invalid = SpiderInfo(9, "abcdef1234", 7, mutableMapOf(0 to "invalid", 7 to token(7)))
-        assertEquals(fresh.pTokenMap, invalid.mergeMissingFrom(fresh).pTokenMap)
+        assertEquals(fresh.pTokenMap, invalid.mergeMissingFrom(listOf(fresh)).pTokenMap)
+    }
+
+    @Test
+    fun authoritativeTotalAndTokensOutrankLargerRescueMetadata() {
+        val rescue = SpiderInfo(9, "abcdef1234", 0, mutableMapOf(0 to "123456789a", 599 to token(599), 649 to token(649)), cachedPageCount = 650)
+        val authoritative = SpiderInfo(9, "abcdef1234", 600, mutableMapOf(0 to token(0)), previewPerPage = 40)
+
+        val merged = rescue.mergeMissingFrom(listOf(authoritative))
+        assertEquals(600, merged.pages)
+        assertEquals(0, merged.cachedPageCount)
+        assertEquals(mapOf(0 to token(0), 599 to token(599)), merged.pTokenMap)
+        assertEquals(40, merged.previewPerPage)
+        assertTrue(merged.sameStoredMetadata(authoritative.mergeMissingFrom(listOf(rescue))))
+    }
+
+    @Test
+    fun twoRescueCopiesKeepTheUnionAndTheLargerReadingRange() {
+        val newer = SpiderInfo(9, "abcdef1234", 54, mutableMapOf(0 to token(0)), cachedPageCount = 54)
+        val older = SpiderInfo(9, "abcdef1234", 0, mutableMapOf(0 to "123456789a", 69 to token(69)), cachedPageCount = 70)
+        val merged = newer.mergeMissingFrom(listOf(older))
+        assertEquals(0, merged.pages)
+        assertEquals(70, merged.cachedPageCount)
+        assertEquals(mapOf(0 to token(0), 69 to token(69)), merged.pTokenMap)
     }
 }

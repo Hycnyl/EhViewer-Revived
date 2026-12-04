@@ -9,6 +9,7 @@ import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.model.BaseGalleryInfo
+import com.ehviewer.core.model.V1GalleryPreview
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.download.DownloadManager
@@ -298,13 +299,16 @@ class DownloadProtectionTest {
             assertTrue(dir.toFile().mkdirs())
             assertTrue(temp.mkdirs())
             writeComicInfo(book.getComicInfo(), dir / COMIC_INFO_FILE)
-            val info = SpiderInfo(book.gid, book.token, 2, mutableMapOf(0 to "1234567890", 1 to "fedcba9876"))
+            val info = SpiderInfo(book.gid, book.token, 2, mutableMapOf(0 to "1234567890"))
             assertTrue(info.saveToCache())
             assertTrue(DownloadManager.restoreFromDirectory(root, book, dir.name))
             reader = SpiderQueen.obtainSpiderQueen(book, SpiderQueen.MODE_READ)
             reader.awaitReady()
+            val added = "fedcba9876"
+            val expected = info.pTokenMap + (1 to added)
+            assertEquals(added, reader.readPreviewToken(listOf(V1GalleryPreview("", 1, added)), previewIndex = 0, index = 1))
             withTimeout(20_000) {
-                while (readCompatFromPath(sidecar)?.pTokenMap != info.pTokenMap) delay(100)
+                while (readCompatFromPath(sidecar)?.pTokenMap != expected || readFromCache(book.gid)?.pTokenMap != expected) delay(100)
             }
             assertTrue(sidecar.toFile().delete())
             assertTrue(File(dir.toFile(), "${book.gid}.cbz").mkdir())
@@ -318,7 +322,7 @@ class DownloadProtectionTest {
             })
             downloading.startDownload()
             assertTrue(withTimeout(25_000) { result.await() })
-            assertEquals(info.pTokenMap, readCompatFromPath(sidecar)?.pTokenMap)
+            assertEquals(expected, readCompatFromPath(sidecar)?.pTokenMap)
             repeat(2) { assertArrayEquals(byteArrayOf(10, it.toByte()), File(temp, perFilename(it, "jpg")).readBytes()) }
         } finally {
             downloading?.let { SpiderQueen.releaseSpiderQueen(it, SpiderQueen.MODE_DOWNLOAD) }
@@ -333,6 +337,75 @@ class DownloadProtectionTest {
             Settings.saveAsCbz.value = old
         }
         Unit
+    }
+
+    @Test
+    fun readerBackfillsMissingCacheAndReusesBothSyncedCopies() = runBlocking(Dispatchers.IO) {
+        val book = gallery()
+        val dir = getGalleryDownloadDir(book)
+        val sidecar = dir / SpiderQueen.SPIDER_INFO_FILENAME
+        val info = SpiderInfo(book.gid, book.token, 2, mutableMapOf(0 to "1234567890", 1 to "fedcba9876"))
+        try {
+            assertTrue(dir.toFile().mkdirs())
+            info.write(sidecar)
+            assertTrue(sidecar.toFile().setLastModified(1_700_000_000_000))
+            val sidecarTime = sidecar.toFile().lastModified()
+
+            suspend fun openAndClose() {
+                val reader = SpiderQueen.obtainSpiderQueen(book, SpiderQueen.MODE_READ)
+                try {
+                    reader.awaitReady()
+                    assertEquals(2, reader.size)
+                } finally {
+                    SpiderQueen.releaseSpiderQueen(reader, SpiderQueen.MODE_READ)
+                    withTimeout(25_000) { reader.coroutineContext.job.join() }
+                }
+            }
+
+            assertNull(readFromCache(book.gid))
+            openAndClose()
+            val cached = requireNotNull(readCachedSpiderInfo(book.gid))
+            assertTrue(info.sameStoredMetadata(cached.first))
+            delay(30)
+            openAndClose()
+            assertEquals(sidecarTime, sidecar.toFile().lastModified())
+            assertEquals(cached.second, readCachedSpiderInfo(book.gid)?.second)
+        } finally {
+            EhDB.removeDownloadDirname(book.gid)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun newerRescueCacheDoesNotOverrideAnAuthoritativeSidecar() {
+        val book = gallery()
+        val directory = File.createTempFile("spider-info-merge", "", appCtx.cacheDir).apply {
+            check(delete() && mkdir())
+        }
+        val file = directory.toOkioPath() / SpiderQueen.SPIDER_INFO_FILENAME
+        val authoritative = SpiderInfo(book.gid, book.token, 600, mutableMapOf(0 to "aaaaaaaaaa"))
+        val rescue = SpiderInfo(
+            book.gid,
+            book.token,
+            0,
+            mutableMapOf(0 to "bbbbbbbbbb", 599 to "cccccccccc", 649 to "dddddddddd"),
+            cachedPageCount = 650,
+        )
+        try {
+            authoritative.write(file)
+            assertTrue(file.toFile().setLastModified(1_700_000_000_000))
+            assertTrue(rescue.saveToCache())
+            val local = SpiderInfoFile(file)
+            val cached = requireNotNull(readCachedSpiderInfo(book.gid))
+            assertTrue(cached.second > local.lastModifiedAt)
+            val copies = storedSpiderInfoSources(book.gid, book.token, local, cached)
+            val merged = copies.first().mergeMissingFrom(copies.drop(1))
+            assertEquals(600, merged.authoritativePages)
+            assertEquals(0, merged.cachedPageCount)
+            assertEquals(mapOf(0 to "aaaaaaaaaa", 599 to "cccccccccc"), merged.pTokenMap)
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
     @Test
@@ -439,6 +512,11 @@ class DownloadProtectionTest {
             assertEquals(SpiderInfoRefreshResult.Unavailable, unavailable?.result)
             assertEquals(expected, readCompatFromPath(sidecar)?.pTokenMap)
             assertArrayEquals(oldComic, comic.readBytes())
+            val cancelled = runCatching {
+                refreshSpiderInfoDownload(root, target) { _, _ -> throw CancellationException("Fixture cancelled") }
+            }.exceptionOrNull()
+            assertTrue(cancelled is CancellationException)
+            assertEquals(expected, readCompatFromPath(sidecar)?.pTokenMap)
             assertArrayEquals(oldArchive, archive.readBytes())
             assertSame(row, DownloadManager.getDownloadInfo(book.gid))
             assertEquals(state, row.state)
@@ -449,6 +527,77 @@ class DownloadProtectionTest {
             }
             assertEquals(SpiderInfoRefreshProblem.Directory, removed?.issue)
             assertEquals(expected, readCompatFromPath(sidecar)?.pTokenMap)
+        } finally {
+            DownloadManager.deleteDownload(book.gid, false)
+            EhDB.removeDownloadDirname(book.gid)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refreshRepairsWrongIdentityWithMatchingDatabaseAndComicInfo() = runBlocking(Dispatchers.IO) {
+        val book = gallery()
+        val root = downloadLocation
+        val dir = root / "${book.gid}-repair-sidecar"
+        val comic = dir / COMIC_INFO_FILE
+        val sidecar = dir / SpiderQueen.SPIDER_INFO_FILENAME
+        val wrong = SpiderInfo(book.gid + 1, "0123456789", 2, mutableMapOf(0 to "1234567890"), previewPerPage = 60)
+        val fresh = SpiderInfo(book.gid, book.token, 2, mutableMapOf(0 to "aaaaaaaaaa", 1 to "bbbbbbbbbb"))
+        try {
+            assertTrue(dir.toFile().mkdirs())
+            writeComicInfo(book.getComicInfo(), comic)
+            assertTrue(DownloadManager.restoreFromDirectory(root, book, dir.name))
+            wrong.write(sidecar)
+            val target = DownloadManager.snapshotSpiderInfoRefresh().second.single { it.gid == book.gid }
+            val original = sidecar.toFile().readBytes()
+            assertThrows(IllegalStateException::class.java) { fresh.writeSafely(sidecar) }
+            assertArrayEquals(original, sidecar.toFile().readBytes())
+
+            val partial = SpiderInfo(book.gid, book.token, 2, mutableMapOf(0 to "cccccccccc"), previewPerPage = 44)
+            assertEquals(
+                SpiderInfoRefreshResult.Deferred,
+                refreshSpiderInfoDownload(root, target) { _, _ -> SpiderInfoFetch(partial) }?.result,
+            )
+            assertArrayEquals(original, sidecar.toFile().readBytes())
+
+            val repaired = refreshSpiderInfoDownload(root, target) { _, _ -> SpiderInfoFetch(fresh) }
+            assertEquals(SpiderInfoRefreshResult.Complete, repaired?.result)
+            assertFalse(repaired?.created ?: true)
+            assertTrue(fresh.sameStoredMetadata(readCompatFromPath(sidecar)))
+            assertTrue(fresh.sameStoredMetadata(readFromCache(book.gid)))
+
+            val conflicting = BaseGalleryInfo(book.gid, "0123456789", title = "Conflicting link", pages = 2)
+            writeComicInfo(conflicting.getComicInfo(), comic)
+            val result = refreshSpiderInfoDownload(root, target) { _, _ -> error("Conflicting identity was fetched") }
+            assertEquals(SpiderInfoRefreshProblem.Identity, result?.issue)
+            assertTrue(fresh.sameStoredMetadata(readCompatFromPath(sidecar)))
+        } finally {
+            DownloadManager.deleteDownload(book.gid, false)
+            EhDB.removeDownloadDirname(book.gid)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refreshUsesTheMatchingCacheWhenTheRegisteredTokenIsMissing() = runBlocking(Dispatchers.IO) {
+        val book = BaseGalleryInfo(System.nanoTime(), "", title = "Missing token fixture", pages = 2)
+        val root = downloadLocation
+        val dir = root / "${book.gid}-missing-token"
+        val info = SpiderInfo(book.gid, "abcdef1234", 2, mutableMapOf(0 to "aaaaaaaaaa", 1 to "bbbbbbbbbb"))
+        try {
+            assertTrue(dir.toFile().mkdirs())
+            assertTrue(DownloadManager.restoreDownload(book, dir.name))
+            assertTrue(info.saveToCache())
+            val target = DownloadManager.snapshotSpiderInfoRefresh().second.single { it.gid == book.gid }
+            val result = refreshSpiderInfoDownload(root, target) { gid, token ->
+                assertEquals(info.gid, gid)
+                assertEquals(info.token, token)
+                SpiderInfoFetch(info)
+            }
+            assertEquals(SpiderInfoRefreshResult.Complete, result?.result)
+            assertTrue(result?.created == true)
+            assertTrue(info.sameStoredMetadata(readCompatFromPath(dir / SpiderQueen.SPIDER_INFO_FILENAME)))
+            assertEquals("", DownloadManager.getDownloadInfo(book.gid)?.token)
         } finally {
             DownloadManager.deleteDownload(book.gid, false)
             EhDB.removeDownloadDirname(book.gid)

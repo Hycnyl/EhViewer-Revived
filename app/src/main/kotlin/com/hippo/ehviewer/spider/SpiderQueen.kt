@@ -21,6 +21,7 @@ import arrow.core.Either
 import arrow.core.getOrElse
 import arrow.core.partially1
 import com.ehviewer.core.files.isDirectory
+import com.ehviewer.core.files.isFile
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.GalleryInfo
 import com.ehviewer.core.model.GalleryPreview
@@ -184,7 +185,7 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     fun startDownload() {
         val attempt = launch(start = CoroutineStart.LAZY) {
             val failed = mFinishedPages.load() != size || spiderDen.archive(size)
-            writeSpiderInfoToLocal(forceDirectory = true)
+            writeSpiderInfoToLocal(checkSidecar = true)
             notifyAllPageDownloaded(coroutineContext.job, failed)
         }
         downloadAttempt = attempt
@@ -208,7 +209,9 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
             if (previous != null || spiderDen.mode == MODE_DOWNLOAD) writeSpiderInfoToLocal()
 
             val attempt = downloadAttempt
+            val previousDirectory = spiderDen.downloadDir
             spiderDen.setMode(if (attempt == null) MODE_READ else MODE_DOWNLOAD)
+            if (spiderDen.downloadDir != previousDirectory) checkpointRequests.trySend(Unit)
             if (attempt != null && attempt === downloadAttempt) {
                 synchronized(mPageStateLock) {
                     val states = pageStates
@@ -251,12 +254,23 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
     private suspend fun doPrepare() {
         spiderDen.initDownloadDirIfExist()
         val pages = Either.catch {
-            val local = readMergedSpiderInfo(galleryInfo.gid, galleryInfo.token, spiderDen.downloadDir?.resolve(SPIDER_INFO_FILENAME))
+            val directory = spiderDen.downloadDir
+            val sidecar = directory?.resolve(SPIDER_INFO_FILENAME)?.let(::SpiderInfoFile)
+            val cache = readCachedSpiderInfo(galleryInfo.gid)
+            val sources = storedSpiderInfoSources(galleryInfo.gid, galleryInfo.token, sidecar, cache)
+            val local = sources.firstOrNull()?.mergeMissingFrom(sources.drop(1))
             val info = local?.forLocalReading(galleryInfo)?.takeIf { it.pages > 0 }
-                ?: readSpiderInfoFromInternet().mergeMissingFrom(local)
+                ?: readSpiderInfoFromInternet().mergeMissingFrom(sources)
             synchronized(spiderInfoLock) {
                 spiderInfo = info
-                markSpiderInfoChanged()
+                if (info.sameStoredMetadata(cache?.first)) cachedRevision = spiderInfoRevision
+                if (sidecar != null && !sidecar.interrupted && info.sameStoredMetadata(sidecar.info)) {
+                    writtenDirectory = directory
+                    writtenRevision = spiderInfoRevision
+                }
+                if (cachedRevision != spiderInfoRevision || (directory != null && writtenRevision != spiderInfoRevision)) {
+                    checkpointRequests.trySend(Unit)
+                }
             }
             info.pages
         }.getOrElse {
@@ -395,14 +409,16 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         val url = getGalleryDetailUrl(galleryInfo.gid, galleryInfo.token, previewIndex)
         return runSuspendCatching {
             val result = EhEngine.getPreviewList(url)
-            synchronized(spiderInfoLock) {
-                if (readPreviews(result.previews, previewIndex, spiderInfo)) markSpiderInfoChanged()
-                spiderInfo.pTokenMap[index]
-            }
+            readPreviewToken(result.previews, previewIndex, index)
         }.getOrElse {
             logcat(it)
             null
         }
+    }
+
+    internal fun readPreviewToken(previews: List<GalleryPreview>, previewIndex: Int, index: Int): String? = synchronized(spiderInfoLock) {
+        if (readPreviews(previews, previewIndex, spiderInfo)) markSpiderInfoChanged()
+        spiderInfo.pTokenMap[index]
     }
 
     // Called with spiderInfoLock held. A conflated request bounds writes during fast downloads.
@@ -411,28 +427,34 @@ class SpiderQueen private constructor(val galleryInfo: GalleryInfo) : CoroutineS
         checkpointRequests.trySend(Unit)
     }
 
-    private suspend fun writeSpiderInfoToLocal(forceDirectory: Boolean = false) {
+    private suspend fun writeSpiderInfoToLocal(checkSidecar: Boolean = false) {
         spiderInfoWriteLock.withLock {
             val directory = spiderDen.downloadDir
+            val file = directory?.resolve(SPIDER_INFO_FILENAME)
+            // A held reader can outlive the removal of a sidecar between download attempts.
+            val missingSidecar = checkSidecar && directory == writtenDirectory && file?.isFile == false
+            fun needsSidecar(revision: Long) = writtenDirectory != directory || writtenRevision != revision || missingSidecar
+
             val (snapshot, revision) = synchronized(spiderInfoLock) {
                 if (!this::spiderInfo.isInitialized) return@withLock
-                if (spiderInfoRevision == cachedRevision &&
-                    (directory == null || (!forceDirectory && writtenDirectory == directory && writtenRevision == spiderInfoRevision))
-                ) {
-                    return@withLock
-                }
-                with(spiderInfo) { SpiderInfo(gid, token, pages, HashMap(pTokenMap), previewPerPage, cachedPageCount) } to spiderInfoRevision
+                val revision = spiderInfoRevision
+                if (cachedRevision == revision && (file == null || !needsSidecar(revision))) return@withLock
+                with(spiderInfo) { SpiderInfo(gid, token, pages, HashMap(pTokenMap), previewPerPage, cachedPageCount) } to revision
             }
-            if (directory != null && (forceDirectory || writtenDirectory != directory || writtenRevision != revision)) {
+            val bytes = runCatching { snapshot.encodeForStorage() }.getOrElse {
+                logcat(it)
+                return@withLock
+            }
+            if (file != null && needsSidecar(revision)) {
                 runSuspendCatching {
                     check(directory.isDirectory) { "Download directory is unavailable" }
-                    snapshot.writeSafely(directory / SPIDER_INFO_FILENAME)
+                    SpiderInfoFile(file).writeSafely(snapshot, bytes)
                 }.onSuccess {
                     writtenDirectory = directory
                     writtenRevision = revision
                 }.onFailure { logcat(it) }
             }
-            if (cachedRevision != revision && snapshot.saveToCache()) cachedRevision = revision
+            if (cachedRevision != revision && snapshot.saveToCache(bytes)) cachedRevision = revision
         }
     }
 

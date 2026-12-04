@@ -41,6 +41,7 @@ import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.find
 import com.ehviewer.core.files.isDirectory
+import com.ehviewer.core.files.metadataOrNull
 import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.files.toUri
 import com.ehviewer.core.i18n.R
@@ -171,7 +172,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     internal suspend fun <T> withSpiderInfoRefreshTarget(
         root: Path,
         target: SpiderInfoRefreshTarget,
-        action: suspend (Path, DownloadInfo) -> T,
+        action: suspend (Path, Boolean) -> T,
     ): T = withCachedPageExport(target.gid, "Gallery is in use") {
         sortMutex.withLock {
             val live = mAllInfoMap[target.gid] ?: throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
@@ -186,7 +187,11 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
             if (directory.parent != root || directory.name != name || name == "." || name == ".." || !root.isDirectory) {
                 throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
             }
-            action(directory, live)
+            val metadata = directory.metadataOrNull()
+            if (metadata?.isDirectory == false || (metadata == null && live.state == DownloadInfo.STATE_FINISH)) {
+                throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
+            }
+            action(directory, metadata != null)
         }
     }
 

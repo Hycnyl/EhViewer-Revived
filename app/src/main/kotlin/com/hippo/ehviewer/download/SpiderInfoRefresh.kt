@@ -2,22 +2,23 @@
 package com.hippo.ehviewer.download
 
 import com.ehviewer.core.database.model.DownloadInfo
-import com.ehviewer.core.files.exists
-import com.ehviewer.core.files.isDirectory
 import com.ehviewer.core.files.mkdirs
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.spider.COMIC_INFO_FILE
+import com.hippo.ehviewer.spider.SpiderInfo
 import com.hippo.ehviewer.spider.SpiderInfoFetch
+import com.hippo.ehviewer.spider.SpiderInfoFile
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.authoritativePages
+import com.hippo.ehviewer.spider.encodeForStorage
 import com.hippo.ehviewer.spider.fetchSpiderInfo
 import com.hippo.ehviewer.spider.isGalleryPageToken
 import com.hippo.ehviewer.spider.mergeMissingFrom
-import com.hippo.ehviewer.spider.readCompatFromPath
-import com.hippo.ehviewer.spider.readMergedSpiderInfo
+import com.hippo.ehviewer.spider.readCachedSpiderInfo
+import com.hippo.ehviewer.spider.readFromCache
 import com.hippo.ehviewer.spider.saveToCache
-import com.hippo.ehviewer.spider.writeSafely
+import com.hippo.ehviewer.spider.storedSpiderInfoSources
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -175,24 +176,27 @@ internal suspend fun refreshSpiderInfoDownload(
     postponeIfBusy: Boolean = false,
     fetch: suspend (Long, String) -> SpiderInfoFetch,
 ): SpiderInfoRefreshOutcome? {
-    val identity = runSuspendCatching {
-        DownloadManager.withSpiderInfoRefreshTarget(root, target) { directory, live ->
-            validateRefreshDirectory(directory, live)
-            refreshGalleryToken(directory, target)
+    val token = runSuspendCatching {
+        DownloadManager.withSpiderInfoRefreshTarget(root, target) { directory, _ ->
+            resolveRefreshIdentity(
+                directory,
+                target,
+                local = { SpiderInfoFile(directory / SPIDER_INFO_FILENAME).info },
+                cached = { readFromCache(target.gid) },
+            ).token
         }
     }.getOrElse {
         if (postponeIfBusy && it is GalleryBusyException) return null
         return deferredRefresh(it)
     }
 
-    val remote = runSuspendCatching { fetch(target.gid, identity) }.getOrElse {
+    val remote = runSuspendCatching { fetch(target.gid, token) }.getOrElse {
         logcat("SpiderInfoRefresh", it)
         return SpiderInfoRefreshOutcome(SpiderInfoRefreshResult.Unavailable, issue = SpiderInfoRefreshProblem.Request)
     }
     remote.failure?.let { logcat("SpiderInfoRefresh", it) }
-    if (remote.info.gid != target.gid || remote.info.token != identity || remote.info.authoritativePages == 0 ||
-        remote.info.pTokenMap.isEmpty()
-    ) {
+    val incoming = remote.info
+    if (incoming.gid != target.gid || incoming.token != token || incoming.authoritativePages == 0 || incoming.pTokenMap.isEmpty()) {
         return SpiderInfoRefreshOutcome(
             SpiderInfoRefreshResult.Unavailable,
             issue = if (remote.failure == null) SpiderInfoRefreshProblem.Partial else SpiderInfoRefreshProblem.Request,
@@ -200,70 +204,83 @@ internal suspend fun refreshSpiderInfoDownload(
     }
 
     val context = currentCoroutineContext()
+    val checkpoint = {
+        context.ensureActive()
+        if (root != downloadLocation) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
+    }
     return runSuspendCatching {
-        DownloadManager.withSpiderInfoRefreshTarget(root, target) { directory, live ->
-            context.ensureActive()
-            validateRefreshDirectory(directory, live)
-            if (refreshGalleryToken(directory, target) != identity) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
-            val file = directory / SPIDER_INFO_FILENAME
-            val previous = readMergedSpiderInfo(target.gid, identity, file)
-            if (!remote.complete && previous != null &&
-                (
-                    (previous.authoritativePages != 0 && previous.authoritativePages != remote.info.authoritativePages) ||
-                        previous.cachedPageCount > remote.info.authoritativePages
+        DownloadManager.withSpiderInfoRefreshTarget(root, target) { directory, directoryExists ->
+            checkpoint()
+            val file = SpiderInfoFile(directory / SPIDER_INFO_FILENAME)
+            val cache by lazy(LazyThreadSafetyMode.NONE) { readCachedSpiderInfo(target.gid) }
+            val identity = resolveRefreshIdentity(directory, target, local = { file.info }, cached = { cache?.first })
+            if (token != identity.token) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
+
+            val complete = remote.complete
+            val updated = if (complete) {
+                incoming
+            } else {
+                val sources = storedSpiderInfoSources(target.gid, token, file, cache)
+                val previousTotal = sources.firstOrNull()?.authoritativePages ?: 0
+                if (previousTotal != 0 && previousTotal != incoming.authoritativePages) {
+                    return@withSpiderInfoRefreshTarget SpiderInfoRefreshOutcome(
+                        SpiderInfoRefreshResult.Unavailable,
+                        issue = SpiderInfoRefreshProblem.Partial,
                     )
-            ) {
-                return@withSpiderInfoRefreshTarget SpiderInfoRefreshOutcome(
-                    SpiderInfoRefreshResult.Unavailable,
-                    issue = SpiderInfoRefreshProblem.Partial,
-                )
-            }
-            val updated = remote.info.mergeMissingFrom(previous)
-            val existed = file.exists() || readCompatFromPath(file) != null
-            context.ensureActive()
-            if (root != downloadLocation) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
-            val wroteFile = runSuspendCatching {
-                if (!directory.isDirectory) directory.mkdirs()
-                updated.writeSafely(file) {
-                    context.ensureActive()
-                    if (root != downloadLocation) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
                 }
+                incoming.mergeMissingFrom(sources)
+            }
+            val bytes = updated.encodeForStorage()
+            val created = !file.existed
+            checkpoint()
+            val wroteFile = runSuspendCatching {
+                if (!directoryExists) directory.mkdirs()
+                file.writeSafely(updated, bytes, repairIdentity = complete && identity.canRepair, checkpoint = checkpoint)
             }.onFailure { logcat("SpiderInfoRefresh", it) }.isSuccess
-            val cached = updated.saveToCache()
+            val cached = updated.saveToCache(bytes)
             if (!wroteFile) {
                 SpiderInfoRefreshOutcome(SpiderInfoRefreshResult.Deferred, issue = SpiderInfoRefreshProblem.Storage)
-            } else if (remote.complete) {
+            } else if (complete) {
                 SpiderInfoRefreshOutcome(
                     SpiderInfoRefreshResult.Complete,
-                    created = !existed,
+                    created = created,
                     issue = SpiderInfoRefreshProblem.Cache.takeUnless { cached },
                 )
             } else {
-                SpiderInfoRefreshOutcome(SpiderInfoRefreshResult.Partial, created = !existed, issue = SpiderInfoRefreshProblem.Partial)
+                SpiderInfoRefreshOutcome(SpiderInfoRefreshResult.Partial, created = created, issue = SpiderInfoRefreshProblem.Partial)
             }
         }
     }.getOrElse(::deferredRefresh)
 }
 
-private fun validateRefreshDirectory(directory: Path, entry: DownloadInfo) {
-    if (!directory.isDirectory && (directory.exists() || entry.state == DownloadInfo.STATE_FINISH)) {
-        throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Directory)
-    }
-}
+private data class RefreshIdentity(val token: String, val canRepair: Boolean)
 
-private suspend fun refreshGalleryToken(directory: Path, target: SpiderInfoRefreshTarget): String {
+private suspend fun resolveRefreshIdentity(
+    directory: Path,
+    target: SpiderInfoRefreshTarget,
+    local: () -> SpiderInfo?,
+    cached: () -> SpiderInfo?,
+): RefreshIdentity {
     val folderGid = directory.name.substringBefore('-').toLongOrNull()
-    if (folderGid != null && folderGid != target.gid) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
-    val spider = readCompatFromPath(directory / SPIDER_INFO_FILENAME)
     val comic = readDirectoryIdentity(null, directory / COMIC_INFO_FILE)
-    if ((spider != null && spider.gid != target.gid) || (comic != null && comic.gid != target.gid) ||
-        (target.token.isEmpty() && folderGid != target.gid)
+    val registered = target.token.takeIf { it.isGalleryPageToken() }
+    val linked = comic?.token
+    if ((folderGid != null && folderGid != target.gid) || (comic != null && comic.gid != target.gid) ||
+        (registered != null && linked != null && linked != registered)
     ) {
         throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
     }
-    return listOfNotNull(target.token, spider?.token, comic?.token).filter { it.isNotBlank() }
-        .distinct().singleOrNull()?.takeIf { it.isGalleryPageToken() }
-        ?: throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
+    val known = registered ?: linked
+    if (known != null) return RefreshIdentity(known, registered != null && linked == registered)
+    if (folderGid != target.gid) throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
+
+    val sidecarToken = local()?.takeIf { it.gid == target.gid && it.token.isGalleryPageToken() }?.token
+    val cachedToken = cached()?.takeIf { it.gid == target.gid && it.token.isGalleryPageToken() }?.token
+    if (sidecarToken != null && cachedToken != null && sidecarToken != cachedToken) {
+        throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
+    }
+    val token = sidecarToken ?: cachedToken ?: throw SpiderInfoRefreshBlocked(SpiderInfoRefreshProblem.Identity)
+    return RefreshIdentity(token, canRepair = false)
 }
 
 private fun deferredRefresh(error: Throwable): SpiderInfoRefreshOutcome {

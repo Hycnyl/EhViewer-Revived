@@ -5,87 +5,88 @@ import android.os.ParcelFileDescriptor
 import com.ehviewer.core.files.SystemFileSystem
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.isFile
+import com.ehviewer.core.files.metadataOrNull
 import com.ehviewer.core.files.moveTo
 import com.ehviewer.core.files.openFileDescriptor
 import com.ehviewer.core.files.read
+import com.ehviewer.core.files.write
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import kotlinx.io.readByteArray
 import okio.Path
 
-private fun Path.transactionMarker() = parent!! / ".ehviewer.writing"
-private fun Path.previousMetadata() = parent!! / ".ehviewer.previous"
+/** Read a sidecar once, keeping its bytes available for SAF backup and rollback. */
+internal class SpiderInfoFile(private val path: Path) {
+    private val marker get() = path.parent!! / ".ehviewer.writing"
+    private val backup get() = path.parent!! / ".ehviewer.previous"
 
-internal fun Path.readableSpiderInfoPath(): Path = if (name == SPIDER_INFO_FILENAME && !isAbsolute && parent != null && transactionMarker().exists()) {
-    previousMetadata()
-} else {
-    this
-}
+    val interrupted = path.name == SPIDER_INFO_FILENAME && !path.isAbsolute && path.parent != null && marker.exists()
+    private val source = if (interrupted) backup else path
+    private val contents = runCatching { source.read { readByteArray() } }
 
-/** The caller serializes access to the gallery. The gallery directory must already exist. */
-internal fun SpiderInfo.writeSafely(file: Path, checkpoint: () -> Unit = {}) {
-    require(file.name == SPIDER_INFO_FILENAME)
-    val directory = checkNotNull(file.parent)
-    val existing = readCompatFromPath(file)
-    check(existing == null || (existing.gid == gid && (existing.token == token || existing.token.isEmpty()))) {
-        "SpiderInfo belongs to a different gallery"
-    }
-    check(!(directory / rescueMarkerName(file.name)).exists()) { "SpiderInfo export is incomplete" }
-    val bytes = encodeForStorage()
-    val staged = directory / ".ehviewer.staging"
-    try {
-        checkpoint()
-        writeVerifiedMetadata(staged, bytes)
-        val verified = decodeSpiderInfo(staged.read { readByteArray() })
-        check(verified.gid == gid && verified.token == token)
-        checkpoint()
-        if (file.isAbsolute) {
-            staged moveTo file
-        } else {
-            publishSafMetadata(file, bytes, checkpoint)
+    val info = contents.getOrNull()?.let(::decodeCompatibleSpiderInfo)
+    val existed by lazy(LazyThreadSafetyMode.NONE) { contents.isSuccess || source.exists() }
+    val lastModifiedAt get() = source.metadataOrNull()?.lastModifiedAtMillis ?: 0L
+
+    /** The caller serializes access to the gallery and provides the encoded replacement. */
+    fun writeSafely(replacement: SpiderInfo, bytes: ByteArray, repairIdentity: Boolean = false, checkpoint: () -> Unit = {}) {
+        require(path.name == SPIDER_INFO_FILENAME)
+        val directory = checkNotNull(path.parent)
+        val existing = info
+        check(repairIdentity || existing == null || (existing.gid == replacement.gid && (existing.token == replacement.token || existing.token.isEmpty()))) {
+            "SpiderInfo belongs to a different gallery"
         }
-    } finally {
-        removeMetadataFile(staged)
-    }
-}
-
-private fun publishSafMetadata(file: Path, bytes: ByteArray, checkpoint: () -> Unit) {
-    val marker = file.transactionMarker()
-    val backup = file.previousMetadata()
-    val interrupted = marker.exists()
-    val previous = when {
-        interrupted && backup.exists() -> backup.read { readByteArray() }
-        !interrupted && file.exists() -> file.read { readByteArray() }
-        else -> null
-    }
-    if (!interrupted) {
-        if (previous != null) {
-            writeVerifiedMetadata(backup, previous)
+        check(!(directory / rescueMarkerName(path.name)).exists()) { "SpiderInfo export is incomplete" }
+        val previous = contents.getOrElse { if (existed) throw it else null }
+        checkpoint()
+        if (path.isAbsolute) {
+            val stage = directory / ".ehviewer.staging"
+            try {
+                writeVerifiedMetadata(stage, bytes)
+                checkpoint()
+                stage moveTo path
+            } catch (error: Throwable) {
+                removeMetadataFile(stage)
+                throw error
+            }
         } else {
-            SystemFileSystem.delete(backup)
+            publishSafMetadata(bytes, previous, checkpoint)
         }
-        checkpoint()
-        writeVerifiedMetadata(marker, byteArrayOf(1))
     }
-    try {
-        checkpoint()
-        writeVerifiedMetadata(file, bytes)
-        SystemFileSystem.delete(marker, mustExist = true)
-    } catch (error: Throwable) {
-        // If restoring fails, the marker keeps readers on the verified backup.
-        runCatching {
-            if (previous != null) writeVerifiedMetadata(file, previous) else SystemFileSystem.delete(file)
+
+    private fun publishSafMetadata(bytes: ByteArray, previous: ByteArray?, checkpoint: () -> Unit) {
+        if (!interrupted) {
+            if (previous != null) {
+                writeVerifiedMetadata(backup, previous)
+            } else {
+                SystemFileSystem.delete(backup)
+            }
+            checkpoint()
+            marker.write { writeByte(1) }
+            check(marker.exists()) { "SpiderInfo transaction marker could not be created" }
+        }
+        try {
+            checkpoint()
+            writeVerifiedMetadata(path, bytes)
             SystemFileSystem.delete(marker, mustExist = true)
-        }.onSuccess {
-            removeMetadataFile(backup)
-        }.onFailure { error.addSuppressed(it) }
-        throw error
+        } catch (error: Throwable) {
+            // Keep the backup readable through the marker if restoring the destination fails.
+            runCatching {
+                if (previous != null) writeVerifiedMetadata(path, previous) else SystemFileSystem.delete(path)
+                SystemFileSystem.delete(marker, mustExist = true)
+            }.onSuccess {
+                removeMetadataFile(backup)
+            }.onFailure { error.addSuppressed(it) }
+            throw error
+        }
+        removeMetadataFile(backup)
     }
-    removeMetadataFile(backup)
 }
+
+internal fun SpiderInfo.writeSafely(file: Path, checkpoint: () -> Unit = {}) =
+    SpiderInfoFile(file).writeSafely(this, encodeForStorage(), checkpoint = checkpoint)
 
 private fun writeVerifiedMetadata(file: Path, bytes: ByteArray) {
-    check(!file.exists() || file.isFile) { "Metadata path is not a file" }
     ParcelFileDescriptor.AutoCloseOutputStream(file.openFileDescriptor("wt")).use {
         it.write(bytes)
         if (file.isAbsolute) it.fd.sync()

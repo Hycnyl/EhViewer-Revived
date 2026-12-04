@@ -1,11 +1,10 @@
 package com.hippo.ehviewer.legacy
 
-import com.ehviewer.core.files.read
 import com.hippo.ehviewer.spider.SpiderInfo
+import kotlinx.io.Source
 import kotlinx.io.readLineStrict
-import okio.Path
 
-fun Path.readLegacySpiderInfo() = read {
+internal fun Source.readLegacySpiderInfo(): SpiderInfo {
     fun read() = readLineStrict()
     fun readInt() = read().toInt()
     fun readLong() = read().toLong()
@@ -18,7 +17,7 @@ fun Path.readLegacySpiderInfo() = read {
     read() // Skip previewPages
     val previewPerPage = readInt()
     val pages = readInt()
-    SpiderInfo(gid, token, pages, previewPerPage = previewPerPage).apply {
+    return SpiderInfo(gid, token, pages, previewPerPage = previewPerPage).apply {
         runCatching {
             while (true) {
                 val line = read()
