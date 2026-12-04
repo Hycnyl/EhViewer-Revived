@@ -100,3 +100,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 
 - 以 1.17.33 为基线。已定位缓存提交回读、SAF 多余暂存、完整刷新重复合并及初始化无条件重写；共用文件快照、一次序列化和已有 GalleryWorkGate。先完成核心读写及身份优先级，再核对日常同步、历史修复和定向验证。
 - 已接入一次序列化、普通路径单次暂存验证、SAF 直接安全覆盖；按权威页数合并并分别跟踪磁盘和缓存同步。手动刷新完整结果直接保存，身份异常修复需数据库及 ComicInfo 一致。候选加入定向测试并升为 1.17.34（180109），开始验证。
+- 首轮 JVM 测试和数据库模型、schema 比对通过。最终候选 `8550e0ae2fb2a3dc9a3ec3ec19a3f853782c663e` 已在 main，普通路径与 SAF 写入共用已读字节，已确认的完整修复也省掉旧文件解码。等待[定向 JVM](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361406750)、[Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361406651)、[缓存清理](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361499268)和[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361499458)，随后签名发布。
