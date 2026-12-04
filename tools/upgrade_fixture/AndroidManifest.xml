@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.ehviewer.upgradefixture">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
+    <application android:label="EhViewer upgrade fixture" android:testOnly="true">
+        <provider android:name=".UpgradeProbe$Tree"
+            android:authorities="com.ehviewer.upgradefixture.documents"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+    </application>
+    <instrumentation android:name=".UpgradeProbe" android:targetPackage="moe.hycnyl.ehviewer"
+        android:functionalTest="true" />
+</manifest>
