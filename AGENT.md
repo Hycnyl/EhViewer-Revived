@@ -103,3 +103,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 首轮 JVM 测试和数据库模型、schema 比对通过。最终候选 `8550e0ae2fb2a3dc9a3ec3ec19a3f853782c663e` 已在 main，普通路径与 SAF 写入共用已读字节，已确认的完整修复也省掉旧文件解码。等待[定向 JVM](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361406750)、[Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361406651)、[缓存清理](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361499268)和[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47361499458)，随后签名发布。
 - 最终候选已通过全部 JVM、缓存清理及 Android 35 的 14 项定向用例。确认复用同步副本、缓存补建、650→600 页边界、完整修复、取消与 SAF 恢复。正式构建正在重新生成 Baseline Profile，完成后使用原证书签名和发布。
 - 正式构建已重新采集离线 Baseline/Startup Profile，覆盖检查通过，正在组装五种架构 APK。签名使用本次构建 Artifact 的实际摘要和大小。
+- 正式构建通过并生成五包。签名输入为 Artifact `15857757858`，对应已通过定向验证的源码 `8550e0ae2fb2a3dc9a3ec3ec19a3f853782c663e`。[签名及发布交接](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47369609426)。
