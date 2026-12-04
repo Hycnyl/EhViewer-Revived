@@ -136,8 +136,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         mCurrentTask?.gid != gid && mWaitList.none { it.gid == gid } && !getDownloadState(gid).isQueuedDownload
     }
 
-    internal suspend fun <T> withIncrementalSources(gids: Collection<Long>, action: suspend (Set<Long>) -> T): T =
-        galleryWorkGate.withAvailableExports(gids, ::isGalleryIdle, action)
+    internal suspend fun <T> withIncrementalSources(gids: Collection<Long>, action: suspend (Set<Long>) -> T): T = galleryWorkGate.withAvailableExports(gids, ::isGalleryIdle, action)
 
     internal suspend fun pauseIncrementalSources(gids: Set<Long>) {
         queueRequestMutex.withLock {

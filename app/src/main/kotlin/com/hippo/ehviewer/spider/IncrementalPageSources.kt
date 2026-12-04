@@ -63,7 +63,7 @@ internal fun indexDownloadPages(gid: Long, directory: Path?, temporary: Path?, a
 
 private fun inspectIncrementalArchive(file: Path, checkpoint: () -> Unit): List<String> = localCandidate {
     openIncrementalZip(file)?.use { zip ->
-        zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
+        zip.zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
     } ?: file.withRescueInput { stream ->
         ZipInputStream(stream).use { zip ->
             buildList {
@@ -116,11 +116,10 @@ internal fun hasIncrementalLoosePage(page: IncrementalPage): Boolean = localCand
     !(file.parent!! / rescueMarkerName(file.name)).exists() && file.withRescueInput { it.read() != -1 }
 } == true
 
-internal fun <T> withIncrementalCachedPage(gid: Long, index: Int, block: (String, InputStream) -> T): T? =
-    imageCache.read(getImageKey(gid, index)) {
-        val name = parseRescuePageName(perFilename(index, metadata.toFile().readText().trim())) ?: return@read null
-        data.withRescueInput { block(name.extension, it) }
-    }
+internal fun <T> withIncrementalCachedPage(gid: Long, index: Int, block: (String, InputStream) -> T): T? = imageCache.read(getImageKey(gid, index)) {
+    val name = parseRescuePageName(perFilename(index, metadata.toFile().readText().trim())) ?: return@read null
+    data.withRescueInput { block(name.extension, it) }
+}
 
 internal fun withIncrementalArchive(
     archive: Path,

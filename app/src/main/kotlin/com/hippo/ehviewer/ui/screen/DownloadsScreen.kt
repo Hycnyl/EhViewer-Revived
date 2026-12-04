@@ -558,13 +558,15 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                if (incremental != null) DropdownMenuItem(
-                    text = { Text(stringResource(R.string.incremental_download)) },
-                    onClick = {
-                        expanded = false
-                        showPreparation = true
-                    },
-                )
+                if (incremental != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.incremental_download)) },
+                        onClick = {
+                            expanded = false
+                            showPreparation = true
+                        },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(text = stringResource(id = R.string.download_start_all)) },
                     onClick = {

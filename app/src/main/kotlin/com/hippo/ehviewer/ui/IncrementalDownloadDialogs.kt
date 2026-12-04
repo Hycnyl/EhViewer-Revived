@@ -216,8 +216,10 @@ internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () ->
             }
         },
         dismissButton = {
-            if (status.active || status.phase == IncrementalPhase.NoMatch) TextButton(onClick = dismiss) {
-                Text(stringResource(R.string.incremental_close))
+            if (status.active || status.phase == IncrementalPhase.NoMatch) {
+                TextButton(onClick = dismiss) {
+                    Text(stringResource(R.string.incremental_close))
+                }
             }
         },
         confirmButton = {

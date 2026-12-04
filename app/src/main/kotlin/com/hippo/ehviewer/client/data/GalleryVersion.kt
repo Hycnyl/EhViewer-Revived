@@ -278,7 +278,6 @@ internal fun orderGalleryVersions(
     return order to false
 }
 
-
 /** Only verified Parent links establish membership, in either direction. */
 internal fun relatedVersionRefs(nodes: Map<Long, GalleryVersionNode>, target: GalleryVersionRef): List<GalleryVersionRef> {
     if (!target.canRequest || nodes[target.gid]?.ref != target) return emptyList()

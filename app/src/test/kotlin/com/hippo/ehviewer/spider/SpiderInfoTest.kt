@@ -43,6 +43,27 @@ class SpiderInfoTest {
     }
 
     @Test
+    fun trustedMpvCanSkipPreviewAndKeepAvailableTokensWhenPreviewFails() = runBlocking {
+        val complete = fetchSpiderInfo(
+            1, "abcdef1234", preferMpv = true, knownPages = 3, knownPreviewPerPage = 40,
+            mpv = { (0..2).map(::token) },
+            preview = { error("The MPV result already covers the known page range") },
+        )
+        assertTrue(complete.complete)
+        assertEquals(40, complete.info.previewPerPage)
+
+        val partial = fetchSpiderInfo(
+            1, "abcdef1234", preferMpv = true, knownPages = 3,
+            mpv = { listOf(token(0), "-", token(2)) },
+            preview = { throw IOException("Offline after the MPV response") },
+        )
+        assertFalse(partial.complete)
+        assertEquals(3, partial.info.authoritativePages)
+        assertEquals(mapOf(0 to token(0), 2 to token(2)), partial.info.pTokenMap)
+        assertTrue(partial.failure is IOException)
+    }
+
+    @Test
     fun incompleteMpvFallsBackToAbsolutePreviewPositionsAndActualCapacity() = runBlocking {
         for (capacity in listOf(3, 5)) {
             val pages = mutableListOf<Int>()

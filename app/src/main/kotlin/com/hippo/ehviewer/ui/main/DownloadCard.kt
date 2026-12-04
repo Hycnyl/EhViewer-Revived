@@ -157,10 +157,14 @@ fun DownloadCard(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 val running = downloadState == DownloadInfo.STATE_WAIT || downloadState == DownloadInfo.STATE_DOWNLOAD
-                val icon = if (preparing) EhIcons.Default.IncrementalDownload else when (downloadState) {
-                    DownloadInfo.STATE_WAIT, DownloadInfo.STATE_DOWNLOAD -> Icons.Default.Pause
-                    DownloadInfo.STATE_FINISH -> Icons.Default.DownloadDone
-                    else -> Icons.Default.PlayArrow
+                val icon = if (preparing) {
+                    EhIcons.Default.IncrementalDownload
+                } else {
+                    when (downloadState) {
+                        DownloadInfo.STATE_WAIT, DownloadInfo.STATE_DOWNLOAD -> Icons.Default.Pause
+                        DownloadInfo.STATE_FINISH -> Icons.Default.DownloadDone
+                        else -> Icons.Default.PlayArrow
+                    }
                 }
                 if (selectMode) {
                     Box(modifier = Modifier.offset(4.dp).minimumInteractiveComponentSize()) {

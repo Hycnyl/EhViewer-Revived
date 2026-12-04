@@ -21,6 +21,7 @@ import com.hippo.ehviewer.spider.authoritativePages
 import com.hippo.ehviewer.spider.encodeForStorage
 import com.hippo.ehviewer.spider.fetchSpiderInfo
 import com.hippo.ehviewer.spider.indexDownloadPages
+import com.hippo.ehviewer.spider.localCandidate
 import com.hippo.ehviewer.spider.mergeMissingFrom
 import com.hippo.ehviewer.spider.readCachedSpiderInfo
 import com.hippo.ehviewer.spider.sameStoredMetadata
@@ -68,6 +69,8 @@ internal data class IncrementalRequest(
     val versions: suspend () -> List<GalleryVersionNode>,
 )
 
+internal typealias IncrementalMetadataRequest = suspend (Long, String, Int, Int, suspend () -> Unit) -> SpiderInfoFetch
+
 internal object IncrementalDownload {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val mutableState = MutableStateFlow<IncrementalStatus?>(null)
@@ -78,13 +81,18 @@ internal object IncrementalDownload {
     val active get() = state.value?.active == true
 
     @Synchronized
-    fun start(request: IncrementalRequest): Boolean {
+    fun start(
+        request: IncrementalRequest,
+        metadataRequest: IncrementalMetadataRequest = { gid, token, pages, previews, beforeRequest ->
+            fetchSpiderInfo(gid, token, knownPages = pages, knownPreviewPerPage = previews, beforeRequest = beforeRequest)
+        },
+    ): Boolean {
         if (worker?.isCompleted == false) return false
         mutableState.value = IncrementalStatus(request.target)
         participants = setOf(request.target.gid)
         val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                prepare(request)
+                prepare(request, metadataRequest)
             } catch (changed: IncrementalDestinationChanged) {
                 update(IncrementalPhase.Failed, changed.message)
             } catch (cancelled: CancellationException) {
@@ -129,7 +137,7 @@ internal object IncrementalDownload {
         mutableState.update { it?.copy(phase = phase, detail = detail) }
     }
 
-    private suspend fun prepare(request: IncrementalRequest) {
+    private suspend fun prepare(request: IncrementalRequest, metadataRequest: IncrementalMetadataRequest) {
         val target = request.target
         val context = currentCoroutineContext()
         val checkpoint = { context.ensureActive() }
@@ -139,10 +147,10 @@ internal object IncrementalDownload {
         var lastRequest: TimeMark? = null
 
         suspend fun fetch(gid: Long, token: String, pages: Int, previews: Int): SpiderInfoFetch? = runSuspendCatching {
-            fetchSpiderInfo(gid, token, knownPages = pages, knownPreviewPerPage = previews, beforeRequest = {
+            metadataRequest(gid, token, pages, previews) {
                 lastRequest?.let { delay(rateLimit - it.elapsedNow()) }
                 lastRequest = TimeSource.Monotonic.markNow()
-            })
+            }
         }.onFailure { logcat("IncrementalDownload", it) }.getOrNull()
 
         val candidates = request.versions().filter { it.ref.gid != target.gid }.distinctBy { it.ref.gid }.sortedBy { it.ref.gid }
@@ -172,7 +180,9 @@ internal object IncrementalDownload {
                 checkpoint()
                 if (root != downloadLocation || DownloadManager.getDownloadInfo(target.gid) !== entry ||
                     entry.dirname != name || !directory.isDirectory
-                ) throw IncrementalDestinationChanged()
+                ) {
+                    throw IncrementalDestinationChanged()
+                }
             }
             val targetLocal = readIncrementalMetadata(target.gid, target.token, directory)
             val knownPages = targetLocal.merged?.authoritativePages?.takeIf { it > 0 } ?: target.pages
