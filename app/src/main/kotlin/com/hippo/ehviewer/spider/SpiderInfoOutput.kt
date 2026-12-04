@@ -24,7 +24,7 @@ internal class SpiderInfoFile(private val path: Path) {
     private val source = if (interrupted) backup else path
     private val contents = runCatching { source.read { readByteArray() } }
 
-    val info = contents.getOrNull()?.let(::decodeCompatibleSpiderInfo)
+    val info by lazy(LazyThreadSafetyMode.NONE) { contents.getOrNull()?.let(::decodeCompatibleSpiderInfo) }
     val existed by lazy(LazyThreadSafetyMode.NONE) { contents.isSuccess || source.exists() }
     val lastModifiedAt get() = source.metadataOrNull()?.lastModifiedAtMillis ?: 0L
 
@@ -32,9 +32,11 @@ internal class SpiderInfoFile(private val path: Path) {
     fun writeSafely(replacement: SpiderInfo, bytes: ByteArray, repairIdentity: Boolean = false, checkpoint: () -> Unit = {}) {
         require(path.name == SPIDER_INFO_FILENAME)
         val directory = checkNotNull(path.parent)
-        val existing = info
-        check(repairIdentity || existing == null || (existing.gid == replacement.gid && (existing.token == replacement.token || existing.token.isEmpty()))) {
-            "SpiderInfo belongs to a different gallery"
+        if (!repairIdentity) {
+            val existing = info
+            check(existing == null || (existing.gid == replacement.gid && (existing.token == replacement.token || existing.token.isEmpty()))) {
+                "SpiderInfo belongs to a different gallery"
+            }
         }
         check(!(directory / rescueMarkerName(path.name)).exists()) { "SpiderInfo export is incomplete" }
         val previous = contents.getOrElse { if (existed) throw it else null }
@@ -83,8 +85,7 @@ internal class SpiderInfoFile(private val path: Path) {
     }
 }
 
-internal fun SpiderInfo.writeSafely(file: Path, checkpoint: () -> Unit = {}) =
-    SpiderInfoFile(file).writeSafely(this, encodeForStorage(), checkpoint = checkpoint)
+internal fun SpiderInfo.writeSafely(file: Path, checkpoint: () -> Unit = {}) = SpiderInfoFile(file).writeSafely(this, encodeForStorage(), checkpoint = checkpoint)
 
 private fun writeVerifiedMetadata(file: Path, bytes: ByteArray) {
     ParcelFileDescriptor.AutoCloseOutputStream(file.openFileDescriptor("wt")).use {
