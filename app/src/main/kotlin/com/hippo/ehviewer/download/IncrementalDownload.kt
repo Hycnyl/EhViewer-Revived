@@ -36,6 +36,7 @@ import com.hippo.ehviewer.spider.readCachedSpiderInfo
 import com.hippo.ehviewer.spider.sameStoredMetadata
 import com.hippo.ehviewer.spider.saveToCache
 import com.hippo.ehviewer.spider.storedSpiderInfoSources
+import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -63,6 +64,8 @@ import splitties.init.appCtx
 
 internal enum class IncrementalPhase { Versions, Confirming, Pausing, Metadata, Matching, Copying, Queueing, Queued, Cancelled, Busy, Failed }
 
+internal enum class IncrementalFailure { DestinationChanged, Storage, Other }
+
 internal enum class IncrementalSourceIssue { Busy, Changed, MissingTokens, Network, ReadFailed, NoMatch }
 
 internal data class IncrementalSourceOffer(val node: GalleryVersionNode, val title: String, val downloadState: Int) {
@@ -87,12 +90,14 @@ internal data class IncrementalStatus(
     val planned: Int = 0,
     val reused: Int = 0,
     val detail: String? = null,
+    val failure: IncrementalFailure? = null,
+    val identity: GalleryVersionRef = GalleryVersionRef(target.gid, target.token),
 ) {
     val active get() = phase in IncrementalPhase.Versions..IncrementalPhase.Queueing
     val preparing get() = phase in IncrementalPhase.Pausing..IncrementalPhase.Queueing
     val remaining get() = total?.let { (it - existing - reused).coerceAtLeast(0) }
 
-    fun isTarget(ref: GalleryVersionRef) = target.gid == ref.gid && target.token == ref.token
+    fun isTarget(ref: GalleryVersionRef) = identity == ref
 }
 
 internal data class IncrementalRequest(
@@ -101,6 +106,7 @@ internal data class IncrementalRequest(
     val sources: List<IncrementalSourceOffer>,
     val authorizedPauses: Set<GalleryVersionRef> = emptySet(),
     val confirmedTargetPages: Int = 0,
+    val identity: GalleryVersionRef = GalleryVersionRef(target.gid, target.token),
 )
 
 internal fun authorizedIncrementalPauses(sources: List<IncrementalSourceOffer>, selected: Set<GalleryVersionRef>) =
@@ -127,14 +133,14 @@ internal object IncrementalDownload {
     fun analyze(target: BaseGalleryInfo, loadChain: suspend () -> GalleryVersionChain): Boolean {
         if (movingLocation || worker?.isCompleted == false) return false
         val response = CompletableDeferred<IncrementalRequest>()
+        val identity = GalleryVersionRef(target.gid, target.token)
         confirmation = response
-        launchTask(IncrementalStatus(target, IncrementalPhase.Versions)) {
+        launchTask(IncrementalStatus(target, IncrementalPhase.Versions, identity = identity)) {
             val chain = loadChain()
-            val identity = GalleryVersionRef(target.gid, target.token)
             val versions = relatedVersionRefs(chain.nodes, identity).mapNotNull { chain.nodes[it.gid] }
             val sources = DownloadManager.findIncrementalSources(versions)
             val total = chain.nodes[target.gid]?.takeIf { it.ref == identity }?.pages?.takeIf { it in 1..MAX_RESCUE_PAGES }
-            mutableState.value = IncrementalStatus(target, IncrementalPhase.Confirming, sources.statuses(), total)
+            mutableState.value = IncrementalStatus(target, IncrementalPhase.Confirming, sources.statuses(), total, identity = identity)
             prepare(response.await(), fetchMetadata)
         }
         return true
@@ -146,8 +152,9 @@ internal object IncrementalDownload {
         val response = confirmation ?: return false
         val offers = current.sources.values.map { it.offer }.takeIf { reuseSources }.orEmpty()
         val allowed = authorizedIncrementalPauses(offers, authorized)
+        if (current.target.gid != ref.gid || current.target.token != ref.token) return false
         mutableState.value = current.copy(phase = IncrementalPhase.Pausing)
-        return response.complete(IncrementalRequest(current.target, label, offers, allowed, current.total ?: 0))
+        return response.complete(IncrementalRequest(current.target, label, offers, allowed, current.total ?: 0, ref))
     }
 
     @Synchronized
@@ -159,7 +166,7 @@ internal object IncrementalDownload {
     @Synchronized
     fun start(request: IncrementalRequest, metadataRequest: IncrementalMetadataRequest = fetchMetadata): Boolean {
         if (movingLocation || worker?.isCompleted == false) return false
-        launchTask(IncrementalStatus(request.target, IncrementalPhase.Pausing, request.sources.statuses())) {
+        launchTask(IncrementalStatus(request.target, IncrementalPhase.Pausing, request.sources.statuses(), identity = request.identity)) {
             prepare(request, metadataRequest)
         }
         return true
@@ -172,7 +179,7 @@ internal object IncrementalDownload {
             try {
                 work()
             } catch (changed: IncrementalDestinationChanged) {
-                update(IncrementalPhase.Failed, changed.message)
+                update(IncrementalPhase.Failed, changed.message, IncrementalFailure.DestinationChanged)
             } catch (cancelled: CancellationException) {
                 if (state.value?.active == true) update(IncrementalPhase.Cancelled)
                 throw cancelled
@@ -180,7 +187,8 @@ internal object IncrementalDownload {
                 update(IncrementalPhase.Busy)
             } catch (error: Exception) {
                 logcat("IncrementalDownload", error)
-                update(IncrementalPhase.Failed, error.localizedMessage)
+                val problem = if (error is IOException || error is SecurityException) IncrementalFailure.Storage else IncrementalFailure.Other
+                update(IncrementalPhase.Failed, error.localizedMessage, problem)
             }
         }
         worker = job
@@ -202,8 +210,12 @@ internal object IncrementalDownload {
     }
 
     suspend fun cancelFor(gids: Set<Long>) {
-        val job = synchronized(this) { worker?.takeIf { state.value?.target?.gid?.let(gids::contains) == true } }
+        val job = synchronized(this) { worker?.takeIf { state.value?.identity?.gid?.let(gids::contains) == true } }
         job?.cancelAndJoin()
+    }
+
+    suspend fun cancelAndAwait() {
+        synchronized(this) { worker }?.cancelAndJoin()
     }
 
     suspend fun awaitCompletion() {
@@ -223,8 +235,8 @@ internal object IncrementalDownload {
         }
     }
 
-    private fun update(phase: IncrementalPhase, detail: String? = null) {
-        mutableState.update { it?.copy(phase = phase, detail = detail) }
+    private fun update(phase: IncrementalPhase, detail: String? = null, failure: IncrementalFailure? = null) {
+        mutableState.update { it?.copy(phase = phase, detail = detail, failure = failure) }
     }
 
     private fun noteSource(gid: Long, change: (IncrementalSourceStatus) -> IncrementalSourceStatus) {
@@ -239,8 +251,8 @@ internal object IncrementalDownload {
 
     private suspend fun prepare(request: IncrementalRequest, metadataRequest: IncrementalMetadataRequest) {
         val target = request.target
-        val identity = GalleryVersionRef(target.gid, target.token)
-        require(identity.canRequest)
+        val identity = request.identity
+        if (!identity.canRequest || target.gid != identity.gid || target.token != identity.token) throw IncrementalDestinationChanged()
         val context = currentCoroutineContext()
         val checkpoint = { context.ensureActive() }
         val root = downloadLocation
@@ -291,16 +303,17 @@ internal object IncrementalDownload {
                 else -> null
             }
             val total = metadata?.authoritativePages?.takeIf { it > 0 }
-            if (metadata != null) {
-                validateTarget()
-                targetLocal.save(metadata, checkpoint = validateTarget, requireSidecar = true)
-                DownloadManager.noteIncrementalTargetPages(entry, metadata.authoritativePages)
-                if (!(directory / COMIC_INFO_FILE).exists()) SpiderDen(entry, directory).writeComicInfo(fetchMetadata = false)
-            }
             val existing = if (total != null) {
                 countExistingTargetPages(target.gid, total, indexDownloadPages(target.gid, directory, temporary, archive, checkpoint), checkpoint)
             } else {
                 emptySet()
+            }
+            if (metadata != null) {
+                validateTarget()
+                val stored = metadata.retainKnownLocalTokens(local, metadata.authoritativePages, existing::contains)
+                targetLocal.save(stored, checkpoint = validateTarget, requireSidecar = true)
+                DownloadManager.noteIncrementalTargetPages(entry, metadata.authoritativePages)
+                if (!(directory / COMIC_INFO_FILE).exists()) SpiderDen(entry, directory).writeComicInfo(fetchMetadata = false)
             }
             mutableState.update { it?.copy(total = total, existing = existing.size) }
             if (archive == null && metadata != null && existing.size < metadata.authoritativePages &&
@@ -309,7 +322,7 @@ internal object IncrementalDownload {
                 val output = if (cbz) checkNotNull(temporary) else directory
                 validateTarget()
                 if (!output.isDirectory) output.mkdirs()
-                check(output.isDirectory) { "Incremental image directory is unavailable" }
+                if (!output.isDirectory) throw IOException("Incremental image directory is unavailable")
                 val allowed = authorizedIncrementalPauses(request.sources, request.authorizedPauses)
                 if (allowed.isNotEmpty()) {
                     update(IncrementalPhase.Pausing)
@@ -379,8 +392,11 @@ internal object IncrementalDownload {
                 return@mapNotNull null
             }
             noteSource(gid) { it.copy(issues = it.issues - IncrementalSourceIssue.Busy) }
-            val indexed = indexSource(root, offer.node, checkpoint, previous[gid])
-            if (indexed == null) noteIssue(gid, IncrementalSourceIssue.Changed)
+            val prior = previous[gid]
+            val indexed = localCandidate(onFailure = { noteIssue(gid, IncrementalSourceIssue.ReadFailed) }) {
+                indexSource(root, offer.node, checkpoint, prior)
+            }
+            if (indexed == null || (prior != null && prior.directory != indexed.directory)) noteIssue(gid, IncrementalSourceIssue.Changed)
             indexed
         }
 
@@ -391,11 +407,13 @@ internal object IncrementalDownload {
                 if (source.files.archiveReadFailed) noteIssue(gid, IncrementalSourceIssue.ReadFailed)
                 val response = received[gid]
                 val book = source.asBook(response, checkpoint, validateTarget)
-                if (book == null) {
+                if (book == null || source.files.pages.any {
+                        it.page.index < book.pageLimit && book.metadata.pTokenMap[it.page.index]?.isGalleryPageToken() != true
+                    }
+                ) {
                     noteIssue(gid, IncrementalSourceIssue.MissingTokens)
-                } else {
-                    noteSource(gid) { it.copy(available = true) }
                 }
+                if (book != null) noteSource(gid) { it.copy(available = true) }
                 book
             }
             copy(books)
@@ -456,27 +474,26 @@ private data class IncrementalSource(
         val limit = fetched?.authoritativePages?.takeIf { it > 0 } ?: confirmedPages.takeIf { it > 0 }
             ?: recordedPages.takeIf { it > 0 } ?: cacheRange
         val indexed = files.pages.mapTo(hashSetOf()) { it.page.index }
-        val conflicts = if (fetched != null && local != null) {
-            local.pTokenMap.filter { (index, token) ->
-                checkpoint()
-                index in 0 until limit && token.isGalleryPageToken() && fetched.pTokenMap[index]?.let { it != token } == true &&
-                    (index in indexed || hasIncrementalCachedPage(entry.gid, index))
-            }
-        } else {
-            emptyMap()
+        val actual = merged.retainKnownLocalTokens(local, limit) { index ->
+            checkpoint()
+            index in indexed || hasIncrementalCachedPage(entry.gid, index)
         }
-        // Keep a different recorded token for a local image. Publishing the cloud token in its
-        // place would also make a later incremental download attribute those bytes incorrectly.
-        if (fetched != null && conflicts.isEmpty()) metadata.save(merged, checkpoint = validateTarget)
-        val actual = if (conflicts.isEmpty()) merged else SpiderInfo(
-            merged.gid, merged.token, merged.pages, HashMap(merged.pTokenMap + conflicts), merged.previewPerPage, merged.cachedPageCount,
-        )
+        if (fetched != null) metadata.save(actual, checkpoint = validateTarget)
         val usable = actual.pTokenMap.any { (index, token) ->
             checkpoint()
             index in 0 until limit && token.isGalleryPageToken() && (index in indexed || hasIncrementalCachedPage(entry.gid, index))
         }
         return if (usable) IncrementalBook(actual, files, limit) else null
     }
+}
+
+// Preserve the recorded token of a known local image when a cloud reply differs.
+private fun SpiderInfo.retainKnownLocalTokens(local: SpiderInfo?, limit: Int, hasPage: (Int) -> Boolean): SpiderInfo {
+    val retained = local?.pTokenMap.orEmpty().filter { (index, token) ->
+        index in 0 until limit && token.isGalleryPageToken() && pTokenMap[index] != token && hasPage(index)
+    }
+    if (retained.isEmpty()) return this
+    return SpiderInfo(gid, token, pages, HashMap(pTokenMap + retained), previewPerPage, cachedPageCount)
 }
 
 private suspend fun indexSource(root: Path, node: GalleryVersionNode, checkpoint: () -> Unit, previous: IncrementalSource?): IncrementalSource? {

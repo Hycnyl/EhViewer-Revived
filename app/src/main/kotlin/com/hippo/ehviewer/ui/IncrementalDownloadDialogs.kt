@@ -171,7 +171,7 @@ internal fun incrementalVersionActions(
                 !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
                 registered != null && registered.token != node.ref.token -> null
                 else -> ({
-                    val target = if (node.ref.gid == detail.gid) {
+                    val target = if (node.ref.gid == detail.gid && node.ref.token == detail.token) {
                         detail.galleryInfo
                     } else {
                         registered?.galleryInfo ?: BaseGalleryInfo(

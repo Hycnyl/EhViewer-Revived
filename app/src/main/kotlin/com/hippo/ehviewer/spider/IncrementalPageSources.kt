@@ -63,9 +63,9 @@ internal fun indexDownloadPages(
     previous: IndexedDownloadPages? = null,
 ): IndexedDownloadPages {
     val stamp = archive?.metadataOrNull()?.run {
-        val size = size ?: return@run null
+        val length = size ?: return@run null
         val modified = lastModifiedAtMillis?.takeIf { it > 0 } ?: return@run null
-        size to modified
+        length to modified
     }
     val indexed = previous != null && stamp != null && stamp == previous.archiveStamp && previous.archive == archive && !previous.archiveReadFailed
     var archiveReadFailed = false
@@ -100,7 +100,7 @@ internal fun indexDownloadPages(
 
 private fun inspectIncrementalArchive(file: Path, checkpoint: () -> Unit): List<String>? = localCandidate {
     openIncrementalZip(file)?.use { zip ->
-        zip.zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
+        zip.zip.entries().asSequence().filter { !it.isDirectory && it.size > 0 }.map { it.name }.toList()
     } ?: file.withRescueInput { stream ->
         ZipInputStream(stream).use { zip ->
             buildList {
@@ -108,8 +108,12 @@ private fun inspectIncrementalArchive(file: Path, checkpoint: () -> Unit): List<
                 while (true) {
                     checkpoint()
                     val entry = zip.nextEntry ?: break
-                    if (!entry.isDirectory && parseRescuePageName(entry.name) != null) add(entry.name)
-                    while (zip.read(discard) != -1) checkpoint()
+                    var hasBytes = false
+                    while (zip.read(discard) != -1) {
+                        hasBytes = true
+                        checkpoint()
+                    }
+                    if (hasBytes && !entry.isDirectory && parseRescuePageName(entry.name) != null) add(entry.name)
                 }
             }
         }

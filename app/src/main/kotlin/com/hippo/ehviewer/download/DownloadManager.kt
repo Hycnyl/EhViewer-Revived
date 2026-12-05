@@ -251,10 +251,11 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
                 if (root != downloadLocation || mAllInfoMap[target.gid] !== entry || entry.gid != target.gid ||
                     entry.token != target.token || entry.dirname != dirname || EhDB.getDownloadDirname(entry.gid) != dirname ||
                     EhDB.directoryOwnedByAnotherDownload(dirname, entry.gid) || !directory.isDirectory ||
-                    entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH || !canQueueGallery(entry)
+                    entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH
                 ) {
                     return@targetCheck false
                 }
+                check(canQueueGallery(entry)) { appCtx.getString(R.string.cached_export_offline_only) }
                 currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
                     enqueueLocked(entry)
@@ -653,8 +654,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     }
 
     suspend fun stopAllDownload() {
-        IncrementalDownload.cancel()
-        IncrementalDownload.awaitCompletion()
+        IncrementalDownload.cancelAndAwait()
         queueRequestMutex.withLock {
             mutex.withLock {
                 // Stop all in wait list

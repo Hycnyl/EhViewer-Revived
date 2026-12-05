@@ -145,15 +145,15 @@ class IncrementalDownloadTest {
                     },
                 )
                 IncrementalDownload.awaitCompletion()
-                val result = IncrementalDownload.state.value
-                assertEquals(IncrementalPhase.Queued, result?.phase)
-                assertEquals(6, result?.total)
-                assertEquals(1, result?.existing)
-                assertEquals(5, result?.planned)
-                assertEquals(5, result?.reused)
-                assertEquals(1, result?.sources?.get(archive.gid)?.reused)
-                assertTrue(IncrementalSourceIssue.ReadFailed in checkNotNull(result?.sources?.get(loose.gid)).issues)
-                assertEquals(0, result?.remaining)
+                val result = checkNotNull(IncrementalDownload.state.value)
+                assertEquals(IncrementalPhase.Queued, result.phase)
+                assertEquals(6, result.total)
+                assertEquals(1, result.existing)
+                assertEquals(5, result.planned)
+                assertEquals(5, result.reused)
+                assertEquals(1, result.sources.getValue(archive.gid).reused)
+                assertTrue(IncrementalSourceIssue.ReadFailed in result.sources.getValue(loose.gid).issues)
+                assertEquals(0, result.remaining)
                 withTimeout(25_000) {
                     while (DownloadManager.getDownloadState(target.gid) != DownloadInfo.STATE_FINISH) delay(100)
                 }
@@ -314,6 +314,43 @@ class IncrementalDownloadTest {
             IncrementalDownload.cancel()
             IncrementalDownload.awaitCompletion()
             for (book in listOf(target, source, other)) DownloadManager.deleteDownload(book.gid, deleteFiles = true)
+        }
+    }
+
+    @Test
+    fun partialReuseQueuesMissingPagesAndCountsEachTargetPageOnce() = runBlocking(Dispatchers.IO) {
+        val previous = Settings.saveAsCbz.value
+        val source = gallery("Partial match", 1)
+        val target = gallery("Partial target", 3)
+        val sourceDir = register(source)
+        val targetDir = register(target)
+        val stored = png(90)
+        val reused = png(91)
+        val same = "1111111111"
+        try {
+            Settings.saveAsCbz.value = false
+            Settings.saveAsCbz.valueFlow().first { !it }
+            sourceDir.toFile().resolve(perFilename(0, "png")).writeBytes(reused)
+            targetDir.toFile().resolve(perFilename(0, "png")).writeBytes(stored)
+            SpiderInfo(source.gid, source.token, 1, mutableMapOf(0 to same)).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            SpiderInfo(target.gid, target.token, 3, mutableMapOf(0 to same, 1 to same, 2 to "2222222222")).write(targetDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            assertTrue(IncrementalDownload.start(IncrementalRequest(target, null, listOf(offer(source)))) { _, _, _, _, _ ->
+                error("Both books already have their required fingerprints")
+            })
+            withTimeout(15_000) { IncrementalDownload.awaitCompletion() }
+            val result = checkNotNull(IncrementalDownload.state.value)
+            assertEquals(IncrementalPhase.Queued, result.phase)
+            assertEquals(1, result.existing)
+            assertEquals(1, result.planned)
+            assertEquals(1, result.reused)
+            assertEquals(1, result.remaining)
+            assertArrayEquals(stored, targetDir.toFile().resolve(perFilename(0, "png")).readBytes())
+            assertArrayEquals(reused, targetDir.toFile().resolve(perFilename(1, "png")).readBytes())
+        } finally {
+            IncrementalDownload.cancelAndAwait()
+            DownloadManager.deleteDownload(target.gid, deleteFiles = true)
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+            Settings.saveAsCbz.value = previous
         }
     }
 
