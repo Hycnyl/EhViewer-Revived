@@ -106,3 +106,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 最终候选的 Kotlin、Spotless、JVM 与缓存清理检查均通过。数据库 Schema 和实体与 1.17.32 一致。正式构建正在重新采集 Baseline Profile 和 Startup Profile，Android 35 定向回归正在执行。
 - 入队启动已调整为独立的 DownloadManager 作业，所有队列锁释放后才执行。旧构建与设备运行作为已替代候选处理，最终交接与覆盖升级仍使用同一正式版本。
 - 已替代此前候选，正式源码 `76560b7925ee204047a5ec4e9f1aad48bb62919f`。[新构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533454699) · [JVM 与数据库](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533480351) · [Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533480359) · [缓存回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533488352)。设备作业用正式下载队列验证零复用、部分复用与完整复用能启动，签名仍需 1.17.32 → 1.17.36 带数据覆盖验收。
+- 最终 Android 35 设备回归 22 项全部通过，部分和零复用的实际入队、来源在两次占用之间生成归档、历史稀疏 CBZ、取消/目录切换及原有归档保护均已验证。最终 JVM 和缓存回归均通过，仍在生成用于五种 ABI 的全新正式 Profile。
