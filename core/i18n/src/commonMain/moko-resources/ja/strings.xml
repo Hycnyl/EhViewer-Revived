@@ -876,13 +876,7 @@
     <string name="incremental_matching">端末の画像を照合中…</string>
     <string name="incremental_copying">画像を再利用中 %1$d/%2$d</string>
     <string name="incremental_summary">%1$d 枚を再利用 · 残り %2$d ページ</string>
-    <string name="incremental_no_sources">端末に別バージョンがありません。通常ダウンロードを開始しますか？</string>
-    <string name="incremental_pausing">許可されたダウンロードを一時停止中…</string>
-    <string name="incremental_metadata">ページの指紋を取得中…</string>
-    <string name="incremental_queueing">ダウンロード一覧に追加中…</string>
-    <string name="incremental_queued_without_reuse">通常のダウンロード待ちに追加しました。</string>
-    <string name="incremental_other_active">別の差分ダウンロードを準備中です。</string>
-    <string name="incremental_source_outcomes">%1$d 件を一時停止 · 使用中の %2$d 件をスキップ</string>
+    <string name="incremental_no_match">再利用できるページがありません。通常ダウンロードを選べます。</string>
     <string name="incremental_cancelled">準備を中止しました。コピー済みの %1$d 枚は保持されます。</string>
     <string name="incremental_busy">ギャラリーは使用中です。ダウンロードを一時停止するか、閲覧画面を閉じてからやり直してください。</string>
     <string name="incremental_failed">準備を停止しました。保存済みページから再開できます。</string>

@@ -10,10 +10,9 @@ import com.hippo.ehviewer.spider.RescuePageName
 import com.hippo.ehviewer.spider.SpiderInfo
 import com.hippo.ehviewer.spider.authoritativePages
 import com.hippo.ehviewer.spider.commitLocalPage
-import com.hippo.ehviewer.spider.destinationOperation
 import com.hippo.ehviewer.spider.hasIncrementalCachedPage
 import com.hippo.ehviewer.spider.hasIncrementalLoosePage
-import com.hippo.ehviewer.spider.isGalleryPageToken
+import com.hippo.ehviewer.spider.indexDownloadPages
 import com.hippo.ehviewer.spider.localCandidate
 import com.hippo.ehviewer.spider.perFilename
 import com.hippo.ehviewer.spider.rescueMarkerName
@@ -23,11 +22,7 @@ import com.hippo.ehviewer.spider.withRescueInput
 import java.io.InputStream
 import okio.Path
 
-internal data class IncrementalBook(
-    val metadata: SpiderInfo,
-    val files: IndexedDownloadPages,
-    val pageLimit: Int = metadata.authoritativePages.takeIf { it > 0 } ?: metadata.cachedPageCount,
-)
+internal data class IncrementalBook(val metadata: SpiderInfo, val files: IndexedDownloadPages)
 internal data class IncrementalCandidate(val gid: Long, val image: IncrementalPage)
 
 internal fun indexReuseCandidates(
@@ -36,7 +31,8 @@ internal fun indexReuseCandidates(
     cacheAvailable: (Long, Int) -> Boolean,
 ): Map<String, List<IncrementalCandidate>> {
     val byFingerprint = linkedMapOf<String, MutableList<IncrementalCandidate>>()
-    for ((info, files, limit) in books.sortedBy { it.metadata.gid }) {
+    for ((info, files) in books.sortedBy { it.metadata.gid }) {
+        val limit = info.authoritativePages.takeIf { it > 0 } ?: info.cachedPageCount
         for (image in files.pages) {
             val token = info.pTokenMap[image.page.index] ?: continue
             if (image.page.index in 0 until limit && token in wanted) {
@@ -53,38 +49,29 @@ internal fun indexReuseCandidates(
     return byFingerprint.mapValues { (_, candidates) -> candidates.sortedWith(compareBy({ it.image.storage }, { it.gid }, { it.image.page.index })) }
 }
 
-internal fun countExistingTargetPages(
-    gid: Long,
-    total: Int,
-    targetFiles: IndexedDownloadPages,
-    checkpoint: () -> Unit,
-): Set<Int> {
-    val existing = targetFiles.pages.asSequence().filter { image ->
-        checkpoint()
-        image.page.index in 0 until total && (image.storage == IncrementalStorage.Archive || hasIncrementalLoosePage(image))
-    }.mapTo(mutableSetOf()) { it.page.index }
-    for (index in 0 until total) {
-        checkpoint()
-        if (index !in existing && hasIncrementalCachedPage(gid, index)) existing += index
-    }
-    return existing
+internal data class IncrementalCopyResult(val reused: Int, val existing: Int, val total: Int) {
+    val remaining get() = total - existing - reused
 }
 
 /** Each destination is committed independently. A failed candidate leaves the next one eligible. */
 internal fun reuseIncrementalPages(
     target: SpiderInfo,
-    existing: Set<Int>,
+    directory: Path,
+    temporary: Path?,
     output: Path,
     books: List<IncrementalBook>,
     checkpoint: () -> Unit,
     validateTarget: () -> Unit,
-    onPlan: (Int, Set<Long>) -> Unit,
-    onCopy: (Long) -> Unit,
-    onReadFailure: (Long) -> Unit,
-) {
-    val matches = target.pTokenMap.entries.filter { (index, token) ->
+    progress: (Int, Int) -> Unit,
+): IncrementalCopyResult {
+    val targetFiles = indexDownloadPages(target.gid, directory, temporary, null, checkpoint)
+    val existing = targetFiles.pages.asSequence().filter { it.page.index in 0 until target.authoritativePages && hasIncrementalLoosePage(it) }
+        .mapTo(mutableSetOf()) { it.page.index }
+    val matches = target.pTokenMap.entries.filter { (index, _) ->
         checkpoint()
-        index in 0 until target.authoritativePages && index !in existing && token.isGalleryPageToken()
+        index in 0 until target.authoritativePages && index !in existing
+    }.filterNot { (index, _) ->
+        hasIncrementalCachedPage(target.gid, index).also { if (it) existing += index }
     }.groupBy({ it.value }, { it.key })
     val candidates = indexReuseCandidates(books, matches.keys) { gid, index ->
         checkpoint()
@@ -92,16 +79,16 @@ internal fun reuseIncrementalPages(
     }
     val planned = candidates.keys.sumOf { matches.getValue(it).size }
     val copied = mutableSetOf<Int>()
-    onPlan(planned, candidates.values.asSequence().flatten().mapTo(mutableSetOf()) { it.gid })
+    progress(0, planned)
 
-    fun copy(gid: Long, index: Int, extension: String, input: InputStream, fingerprint: RescueFingerprint? = null) {
+    fun copy(index: Int, extension: String, input: InputStream, fingerprint: RescueFingerprint? = null) {
         if (index in copied) return
         checkpoint()
         val destination = output / perFilename(index, extension)
-        if (destinationOperation { destination.exists() || (output / rescueMarkerName(destination.name)).exists() }) return
+        if (destination.exists() || (output / rescueMarkerName(destination.name)).exists()) return
         commitLocalPage(input, destination, extension, fingerprint, checkpoint, beforePublish = validateTarget)
         copied += index
-        onCopy(gid)
+        progress(copied.size, planned)
     }
 
     for ((token, pool) in candidates) {
@@ -110,11 +97,9 @@ internal fun reuseIncrementalPages(
                 val path = source.image.path ?: break
                 if (index in copied) break
                 checkpoint()
-                localCandidate(onFailure = { onReadFailure(source.gid) }) {
-                    if ((path.parent!! / rescueMarkerName(path.name)).exists()) {
-                        onReadFailure(source.gid)
-                    } else {
-                        path.withRescueInput { copy(source.gid, index, source.image.page.extension, it) }
+                localCandidate {
+                    if (!(path.parent!! / rescueMarkerName(path.name)).exists()) {
+                        path.withRescueInput { copy(index, source.image.page.extension, it) }
                     }
                 }
             }
@@ -134,9 +119,8 @@ internal fun reuseIncrementalPages(
         val archive = book.files.archive ?: continue
         val request = archiveRequests[book.metadata.gid] ?: continue
         if (request.values.none { targets -> targets.any { it !in copied } }) continue
-        val gid = book.metadata.gid
-        withIncrementalArchive(archive, request, checkpoint, stillNeeded = { it !in copied }, onFailure = { onReadFailure(gid) }) { input, extension, fingerprint, targetIndex ->
-            copy(gid, targetIndex, extension, input, fingerprint)
+        withIncrementalArchive(archive, request, checkpoint, stillNeeded = { it !in copied }) { input, extension, fingerprint, targetIndex ->
+            copy(targetIndex, extension, input, fingerprint)
         }
     }
 
@@ -146,11 +130,11 @@ internal fun reuseIncrementalPages(
                 if (index in copied) break
                 if (source.image.storage != IncrementalStorage.Cache) continue
                 checkpoint()
-                val loaded = localCandidate {
-                    withIncrementalCachedPage(source.gid, source.image.page.index) { extension, input -> copy(source.gid, index, extension, input) }
+                localCandidate {
+                    withIncrementalCachedPage(source.gid, source.image.page.index) { extension, input -> copy(index, extension, input) }
                 }
-                if (loaded == null) onReadFailure(source.gid)
             }
         }
     }
+    return IncrementalCopyResult(copied.size, existing.size, target.authoritativePages)
 }

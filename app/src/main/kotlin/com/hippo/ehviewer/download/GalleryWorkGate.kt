@@ -130,26 +130,16 @@ internal class GalleryWorkGate {
 
     private fun release(claims: List<Pair<Long, CompletableDeferred<Unit>>>) {
         synchronized(entries) {
-            claims.forEach { (gid, claim) ->
-                val entry = entries[gid] ?: return@forEach
-                if (entry.export === claim) {
-                    entry.export = null
-                    cleanup(gid, entry)
-                }
+            claims.forEach { (gid, _) ->
+                val entry = entries.getValue(gid)
+                entry.export = null
+                cleanup(gid, entry)
             }
         }
         claims.forEach { (_, claim) -> claim.complete(Unit) }
     }
 
-    suspend fun <T> withExport(gid: Long, busyMessage: String, isIdle: suspend () -> Boolean, action: suspend () -> T): T = withReleasableExport(gid, busyMessage, isIdle) { action() }
-
-    // The queue may release the claim after committing the entry, while still holding its mutex.
-    suspend fun <T> withReleasableExport(
-        gid: Long,
-        busyMessage: String,
-        isIdle: suspend () -> Boolean,
-        action: suspend (release: () -> Unit) -> T,
-    ): T {
+    suspend fun <T> withExport(gid: Long, busyMessage: String, isIdle: suspend () -> Boolean, action: suspend () -> T): T {
         val claim = synchronized(entries) {
             val entry = entries.getOrPut(gid, ::Entry)
             if (entry.export != null || entry.users != 0 || entry.jobs.any { !it.isCompleted }) throw GalleryBusyException(busyMessage)
@@ -158,7 +148,7 @@ internal class GalleryWorkGate {
         try {
             if (!isIdle()) throw GalleryBusyException(busyMessage)
             synchronized(entries) { if (entries.getValue(gid).jobs.any { !it.isCompleted }) throw GalleryBusyException(busyMessage) }
-            return action { release(listOf(gid to claim)) }
+            return action()
         } finally {
             release(listOf(gid to claim))
         }

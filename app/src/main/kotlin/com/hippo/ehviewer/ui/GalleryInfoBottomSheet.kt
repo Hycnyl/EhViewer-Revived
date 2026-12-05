@@ -49,10 +49,12 @@ import com.hippo.ehviewer.client.data.GalleryVersionLoadStrategy
 import com.hippo.ehviewer.client.data.GalleryVersionLoader
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.data.GalleryVersionSeed
+import com.hippo.ehviewer.client.data.relatedVersionRefs
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.thumbUrl
 import com.hippo.ehviewer.util.addTextToClipboard
 import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal fun GalleryVersionRef.galleryUrl(): String? = if (canRequest) EhUrl.getGalleryDetailUrl(gid, token!!) else null
@@ -70,6 +72,7 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
     val chain by loader.state.collectAsState()
     val scope = rememberCoroutineScope()
     var expanded by remember(loader) { mutableStateOf(false) }
+    var expansionJob by remember(loader) { mutableStateOf<Job?>(null) }
     LaunchedEffect(loader) { loader.loadKeys() }
     val viewedRef = GalleryVersionRef(detail.gid, detail.token)
     val parentRef = chain.parent.ref?.let { ref -> chain.nodes[ref.gid]?.ref?.takeIf { it.canRequest } ?: ref }
@@ -92,7 +95,11 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
         addTextToClipboard(text, true)
     }
     fun copyField(field: GalleryInfoField) = copyValue(field.value.raw, field.isGalleryLink)
-    val incremental = incrementalVersionActions(detail) { loader.expand() }
+    val incremental = incrementalVersionActions(detail, chain.nodes.values.map { it.ref }) { target ->
+        if (!loader.state.value.traceComplete) loader.expand(retry = loader.state.value.expansionAttempted)
+        val resolved = loader.state.value
+        if (resolved.hasCycle) emptyList() else relatedVersionRefs(resolved.nodes, target).mapNotNull { resolved.nodes[it.gid] }
+    }
     val visibleNodes = chain.visibleNodes(expanded)
     val versionColumnWidth = rememberGalleryVersionColumnWidth(visibleNodes.mapNotNull { it.posted }.maxByOrNull(String::length))
     LazyColumn(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues() + PaddingValues(12.dp), overscrollEffect = null) {
@@ -136,11 +143,12 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
                 expanded,
                 onToggle = {
                     expanded = !expanded
-                    if (expanded) scope.launch { loader.expand() }
+                    if (expanded) expansionJob = scope.launch { loader.expand() } else expansionJob?.cancel()
                 },
                 onRetry = {
                     val retryTrace = chain.needsFullRetry(expanded)
-                    scope.launch { loader.retry(retryTrace) }
+                    if (retryTrace) expanded = true
+                    expansionJob = scope.launch { loader.retry(retryTrace) }
                 },
             )
         }

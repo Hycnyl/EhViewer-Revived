@@ -1,6 +1,7 @@
 // Copyright 2026 Hycnyl. SPDX-License-Identifier: GPL-3.0-or-later
 package com.hippo.ehviewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,14 +36,13 @@ import com.ehviewer.core.model.GalleryDetail
 import com.ehviewer.core.ui.component.LabeledCheckbox
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.client.EhUtils
-import com.hippo.ehviewer.client.data.GalleryVersionChain
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.download.IncrementalDownload
 import com.hippo.ehviewer.download.IncrementalPhase
-import com.hippo.ehviewer.download.IncrementalSourceIssue
+import com.hippo.ehviewer.download.IncrementalRequest
 import com.hippo.ehviewer.download.IncrementalStatus
 import com.hippo.ehviewer.download.isQueuedDownload
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -52,7 +51,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun incrementalVersionActions(
     detail: GalleryDetail,
-    loadChain: suspend () -> GalleryVersionChain,
+    relevant: Collection<GalleryVersionRef>,
+    resolve: suspend (GalleryVersionRef) -> List<GalleryVersionNode>,
 ): (GalleryVersionNode) -> (() -> Unit)? {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -61,142 +61,133 @@ internal fun incrementalVersionActions(
     val status by IncrementalDownload.state.collectAsState()
     var changes by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { DownloadManager.notifyFlow.collect { changes++ } }
-    var visible by remember { mutableStateOf<GalleryVersionRef?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var choosingLabel by remember { mutableStateOf(false) }
-    var pause by remember(visible) { mutableStateOf(false) }
-
-    DisposableEffect(Unit) {
-        onDispose { visible?.let(IncrementalDownload::dismissBeforeConfirmation) }
-    }
-
-    fun dismiss() {
-        visible?.let(IncrementalDownload::dismissBeforeConfirmation)
-        visible = null
-    }
-
-    status?.takeIf { current -> visible?.let(current::isTarget) == true }?.let { current ->
-        if (current.phase == IncrementalPhase.Confirming) {
-            if (!choosingLabel) {
-                val sources = current.sources.values.map { it.offer }
-                val authorization = sources.filter { it.needsPause }.mapTo(mutableSetOf()) { it.ref }
-                fun confirm(reuse: Boolean) {
-                    val allowed = authorization.takeIf { pause }.orEmpty()
-                    choosingLabel = true
-                    scope.launch {
-                        try {
-                            val label = if (DownloadManager.containDownloadInfo(current.target.gid)) null else with(labelDialog) { selectNewDownloadLabel() }
-                            val ref = GalleryVersionRef(current.target.gid, current.target.token)
-                            if (IncrementalDownload.confirm(ref, label, allowed, reuseSources = reuse)) {
-                                runCatching { with(context) { DownloadService.keepIncrementalRunning() } }.onFailure { logcat(it) }
-                            }
-                        } finally {
-                            choosingLabel = false
-                        }
-                    }
-                }
-
-                AlertDialog(
-                    onDismissRequest = ::dismiss,
-                    title = { Text(stringResource(R.string.incremental_download)) },
-                    text = {
-                        Column(
-                            Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(EhUtils.getSuitableTitle(current.target), style = MaterialTheme.typography.titleSmall)
-                            Text(stringResource(if (sources.isEmpty()) R.string.incremental_no_sources else R.string.incremental_confirm))
-                            for (source in sources) {
-                                val state = stringResource(
-                                    when (source.downloadState) {
-                                        DownloadInfo.STATE_FINISH -> R.string.download_state_finish
-                                        DownloadInfo.STATE_WAIT -> R.string.download_state_wait
-                                        DownloadInfo.STATE_DOWNLOAD -> R.string.download_state_downloading
-                                        DownloadInfo.STATE_FAILED -> R.string.download_state_failed
-                                        else -> R.string.download_state_none
-                                    },
-                                )
-                                Text(
-                                    stringResource(R.string.incremental_source_row, source.title, state),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (authorization.isNotEmpty()) {
-                                LabeledCheckbox(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    checked = pause,
-                                    onCheckedChange = { pause = it },
-                                    label = stringResource(R.string.incremental_pause_sources),
-                                )
-                            }
-                        }
-                    },
-                    dismissButton = {
-                        Row {
-                            TextButton(onClick = ::dismiss) { Text(stringResource(android.R.string.cancel)) }
-                            if (sources.isNotEmpty()) {
-                                TextButton(onClick = { confirm(reuse = false) }) { Text(stringResource(R.string.incremental_normal)) }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { confirm(reuse = sources.isNotEmpty()) }) {
-                            Text(stringResource(if (sources.isEmpty()) R.string.incremental_normal else R.string.incremental_download))
-                        }
-                    },
-                )
-            }
-        } else if (!choosingLabel) {
-            IncrementalProgressDialog(current, ::dismiss)
+    val local = remember(relevant, changes) {
+        relevant.distinctBy { it.gid }.mapNotNull { ref ->
+            DownloadManager.getDownloadInfo(ref.gid)?.takeIf { it.token == ref.token }
         }
     }
+    var selection by remember { mutableStateOf<GalleryVersionNode?>(null) }
+    var progress by remember { mutableStateOf(false) }
 
-    if (busy) {
+    selection?.let { node ->
+        val target = if (node.ref.gid == detail.gid) {
+            detail.galleryInfo
+        } else {
+            DownloadManager.getDownloadInfo(node.ref.gid)?.takeIf { it.token == node.ref.token }?.galleryInfo ?: BaseGalleryInfo(
+                gid = node.ref.gid,
+                token = checkNotNull(node.ref.token),
+                title = node.title,
+                titleJpn = node.titleJpn,
+                thumbKey = node.thumbKey,
+                posted = node.posted,
+                uploader = node.uploader,
+                pages = node.pages ?: 0,
+                category = EhUtils.getCategory(node.category),
+            )
+        }
+        val sources = local.filterNot { it.gid == target.gid }
+        var pause by remember(node.ref) { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { busy = false },
+            onDismissRequest = { selection = null },
             title = { Text(stringResource(R.string.incremental_download)) },
-            text = { Text(stringResource(R.string.incremental_other_active)) },
-            confirmButton = { TextButton(onClick = { busy = false }) { Text(stringResource(android.R.string.ok)) } },
+            text = {
+                Column(
+                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(EhUtils.getSuitableTitle(target), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.incremental_confirm))
+                    for (source in sources) {
+                        val state = stringResource(
+                            when (source.state) {
+                                DownloadInfo.STATE_FINISH -> R.string.download_state_finish
+                                DownloadInfo.STATE_WAIT -> R.string.download_state_wait
+                                DownloadInfo.STATE_DOWNLOAD -> R.string.download_state_downloading
+                                DownloadInfo.STATE_FAILED -> R.string.download_state_failed
+                                else -> R.string.download_state_none
+                            },
+                        )
+                        Text(
+                            stringResource(R.string.incremental_source_row, EhUtils.getSuitableTitle(source), state),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (sources.any { it.state.isQueuedDownload }) {
+                        LabeledCheckbox(
+                            modifier = Modifier.fillMaxWidth(),
+                            checked = pause,
+                            onCheckedChange = { pause = it },
+                            label = stringResource(R.string.incremental_pause_sources),
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { selection = null }) { Text(stringResource(android.R.string.cancel)) }
+                    TextButton(onClick = {
+                        selection = null
+                        scope.launch { startNormalVersionDownload(context, labelDialog, target) }
+                    }) { Text(stringResource(R.string.incremental_normal)) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = status?.active != true,
+                    onClick = {
+                        val pauseSources = pause
+                        selection = null
+                        scope.launch {
+                            val label = if (DownloadManager.containDownloadInfo(target.gid)) null else with(labelDialog) { selectNewDownloadLabel() }
+                            val request = IncrementalRequest(target, label, pauseSources) { resolve(node.ref) }
+                            if (IncrementalDownload.start(request)) {
+                                runCatching { with(context) { DownloadService.keepIncrementalRunning() } }.onFailure { logcat(it) }
+                            }
+                            progress = true
+                        }
+                    },
+                ) { Text(stringResource(R.string.incremental_download)) }
+            },
         )
     }
 
-    return remember(detail, status, changes, loadChain) {
-        { node: GalleryVersionNode ->
-            val registered = DownloadManager.getDownloadInfo(node.ref.gid)
-            val downloadState = registered?.state ?: DownloadInfo.STATE_INVALID
-            when {
-                status?.isTarget(node.ref) == true && status?.active == true -> ({ visible = node.ref })
-                !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
-                registered != null && registered.token != node.ref.token -> null
-                else -> (
-                    {
-                        val target = if (node.ref.gid == detail.gid && node.ref.token == detail.token) {
-                            detail.galleryInfo
-                        } else {
-                            registered?.galleryInfo ?: BaseGalleryInfo(
-                                gid = node.ref.gid,
-                                token = checkNotNull(node.ref.token),
-                                title = node.title,
-                                titleJpn = node.titleJpn,
-                                thumbKey = node.thumbKey,
-                                posted = node.posted,
-                                uploader = node.uploader,
-                                pages = node.pages ?: 0,
-                                category = EhUtils.getCategory(node.category),
-                            )
-                        }
-                        if (IncrementalDownload.analyze(target, loadChain)) visible = node.ref else busy = true
-                    }
-                    )
-            }
+    status?.takeIf { progress }?.let { current ->
+        IncrementalProgressDialog(
+            current,
+            dismiss = { progress = false },
+            normalDownload = {
+                progress = false
+                scope.launch { startNormalVersionDownload(context, labelDialog, current.target) }
+            },
+        )
+    }
+
+    return { node ->
+        val registered = DownloadManager.getDownloadInfo(node.ref.gid)
+        val downloadState = DownloadManager.getDownloadState(node.ref.gid)
+        when {
+            status?.target?.gid == node.ref.gid && status?.active == true -> ({ progress = true })
+            status?.active == true || !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
+            registered != null && registered.token != node.ref.token -> null
+            local.any { it.gid != node.ref.gid } -> ({ selection = node })
+            else -> null
         }
     }
 }
 
+internal suspend fun startNormalVersionDownload(context: Context, labelDialog: DialogState, target: BaseGalleryInfo) {
+    if (DownloadManager.containDownloadInfo(target.gid)) {
+        with(context) { DownloadService.startRangeDownload(longArrayOf(target.gid)) }
+    } else {
+        val label = with(labelDialog) { selectNewDownloadLabel() }
+        with(context) { DownloadService.startDownload(target, label) }
+    }
+}
+
 @Composable
-internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () -> Unit) {
+internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () -> Unit, normalDownload: () -> Unit) {
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.incremental_download)) },
@@ -205,20 +196,11 @@ internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () ->
                 Text(EhUtils.getSuitableTitle(status.target), style = MaterialTheme.typography.titleSmall)
                 Text(
                     when (status.phase) {
-                        IncrementalPhase.Versions, IncrementalPhase.Confirming -> stringResource(R.string.incremental_versions)
-                        IncrementalPhase.Pausing -> stringResource(R.string.incremental_pausing)
-                        IncrementalPhase.Metadata -> stringResource(R.string.incremental_metadata)
+                        IncrementalPhase.Versions -> stringResource(R.string.incremental_versions)
                         IncrementalPhase.Matching -> stringResource(R.string.incremental_matching)
                         IncrementalPhase.Copying -> stringResource(R.string.incremental_copying, status.reused, status.planned)
-                        IncrementalPhase.Queueing -> stringResource(R.string.incremental_queueing)
-                        IncrementalPhase.Queued -> {
-                            val remaining = status.remaining
-                            if (status.reused > 0 && remaining != null) {
-                                stringResource(R.string.incremental_summary, status.reused, remaining)
-                            } else {
-                                stringResource(R.string.incremental_queued_without_reuse)
-                            }
-                        }
+                        IncrementalPhase.Queueing, IncrementalPhase.Queued -> stringResource(R.string.incremental_summary, status.reused, status.remaining)
+                        IncrementalPhase.NoMatch -> stringResource(R.string.incremental_no_match)
                         IncrementalPhase.Cancelled -> stringResource(R.string.incremental_cancelled, status.reused)
                         IncrementalPhase.Busy -> stringResource(R.string.incremental_busy)
                         IncrementalPhase.Failed -> stringResource(R.string.incremental_failed)
@@ -230,12 +212,6 @@ internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () ->
                     } else {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
-                } else {
-                    val paused = status.sources.values.count { it.paused }
-                    val busy = status.sources.values.count { IncrementalSourceIssue.Busy in it.issues }
-                    if (paused > 0 || busy > 0) {
-                        Text(stringResource(R.string.incremental_source_outcomes, paused, busy), style = MaterialTheme.typography.bodySmall)
-                    }
                 }
                 status.detail?.takeIf { status.phase == IncrementalPhase.Failed }?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -243,15 +219,17 @@ internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () ->
             }
         },
         dismissButton = {
-            if (status.active && status.phase != IncrementalPhase.Versions) {
-                TextButton(onClick = dismiss) { Text(stringResource(R.string.incremental_close)) }
+            if (status.active || status.phase == IncrementalPhase.NoMatch) {
+                TextButton(onClick = dismiss) {
+                    Text(stringResource(R.string.incremental_close))
+                }
             }
         },
         confirmButton = {
-            if (status.active) {
-                TextButton(onClick = IncrementalDownload::cancel) { Text(stringResource(android.R.string.cancel)) }
-            } else {
-                TextButton(onClick = dismiss) { Text(stringResource(android.R.string.ok)) }
+            when {
+                status.active -> TextButton(onClick = IncrementalDownload::cancel) { Text(stringResource(android.R.string.cancel)) }
+                status.phase == IncrementalPhase.NoMatch -> TextButton(onClick = normalDownload) { Text(stringResource(R.string.incremental_normal)) }
+                else -> TextButton(onClick = dismiss) { Text(stringResource(android.R.string.ok)) }
             }
         },
     )

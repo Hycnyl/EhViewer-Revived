@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
 import android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,7 +51,6 @@ import com.hippo.ehviewer.client.EhEngine.fillGalleryListByApi
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.parser.ParserUtils
 import com.hippo.ehviewer.download.DownloadManager
-import com.hippo.ehviewer.download.IncrementalDownload
 import com.hippo.ehviewer.download.downloadDir
 import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.download.readDirectoryIdentity
@@ -81,9 +79,6 @@ import splitties.init.appCtx
 
 private const val URI_FLAGS = FLAG_GRANT_READ_URI_PERMISSION or FLAG_GRANT_WRITE_URI_PERMISSION
 
-private fun sameDownloadTree(first: Uri, second: Uri): Boolean = DocumentsContract.isTreeUri(first) && DocumentsContract.isTreeUri(second) && first.authority == second.authority &&
-    DocumentsContract.getTreeDocumentId(first) == DocumentsContract.getTreeDocumentId(second)
-
 @Destination<RootGraph>
 @Composable
 fun AnimatedVisibilityScope.DownloadScreen(navigator: DestinationsNavigator) = Screen(navigator) {
@@ -101,39 +96,18 @@ fun AnimatedVisibilityScope.DownloadScreen(navigator: DestinationsNavigator) = S
         Column(modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection).verticalScroll(rememberScrollState()).padding(paddingValues)) {
             var downloadLocationState by ::downloadLocation.observed
             val cannotGetDownloadLocation = stringResource(id = R.string.settings_download_cant_get_download_location)
-            val resolver = contextOf<Context>().contentResolver
-            suspend fun applyDownloadLocation(path: Path) {
-                if (downloadLocationState == path) return
-                IncrementalDownload.withDownloadLocationChange {
-                    val previous = downloadLocationState.toUri()
-                    val next = path.toUri()
-                    downloadLocationState = path
-                    if (DocumentsContract.isTreeUri(previous) && !sameDownloadTree(previous, next)) {
-                        resolver.persistedUriPermissions.filter { sameDownloadTree(it.uri, previous) }.forEach {
-                            val access = (if (it.isReadPermission) FLAG_GRANT_READ_URI_PERMISSION else 0) or
-                                (if (it.isWritePermission) FLAG_GRANT_WRITE_URI_PERMISSION else 0)
-                            runCatching { resolver.releasePersistableUriPermission(it.uri, access) }.onFailure { logcat(it) }
-                        }
-                    }
-                }
-            }
             val selectDownloadDirLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
                 treeUri?.run {
                     launchIO {
-                        runSuspendCatching {
-                            val alreadyGranted = resolver.persistedUriPermissions.any { sameDownloadTree(it.uri, treeUri) }
-                            resolver.takePersistableUriPermission(treeUri, URI_FLAGS)
-                            try {
-                                val path = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri)).toOkioPath()
-                                check(path.isDirectory) { "$path is not a directory" }
-                                keepNoMediaFileStatus(path)
-                                applyDownloadLocation(path)
-                            } catch (error: Exception) {
-                                if (!alreadyGranted && !sameDownloadTree(downloadLocationState.toUri(), treeUri)) {
-                                    runCatching { resolver.releasePersistableUriPermission(treeUri, URI_FLAGS) }.onFailure { logcat(it) }
-                                }
-                                throw error
+                        contextOf<Context>().contentResolver.runCatching {
+                            persistedUriPermissions.forEach {
+                                releasePersistableUriPermission(it.uri, URI_FLAGS)
                             }
+                            takePersistableUriPermission(treeUri, URI_FLAGS)
+                            val path = DocumentsContract.buildDocumentUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri)).toOkioPath()
+                            check(path.isDirectory) { "$path is not a directory" }
+                            keepNoMediaFileStatus(path) // Check if the directory is writable
+                            downloadLocationState = path
                         }.onFailure {
                             logcat(it)
                             launchSnackbar(cannotGetDownloadLocation)
@@ -158,7 +132,14 @@ fun AnimatedVisibilityScope.DownloadScreen(navigator: DestinationsNavigator) = S
                             },
                             title = R.string.waring,
                             onCancelButtonClick = {
-                                if (downloadLocationState != path) launchIO { applyDownloadLocation(path) }
+                                if (downloadLocationState != path) {
+                                    contextOf<Context>().contentResolver.run {
+                                        persistedUriPermissions.forEach {
+                                            releasePersistableUriPermission(it.uri, URI_FLAGS)
+                                        }
+                                    }
+                                    downloadLocationState = path
+                                }
                             },
                         ) {
                             Text(stringResource(id = R.string.default_download_dir_not_empty))
@@ -174,7 +155,7 @@ fun AnimatedVisibilityScope.DownloadScreen(navigator: DestinationsNavigator) = S
                                 path.mkdirs()
                                 check(path.isDirectory) { "$path is not a directory" }
                                 keepNoMediaFileStatus(path) // Check if the directory is writable
-                                applyDownloadLocation(path)
+                                downloadLocationState = path
                                 return@launchIO
                             }.onFailure {
                                 logcat(it)

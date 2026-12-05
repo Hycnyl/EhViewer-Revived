@@ -54,7 +54,6 @@ import com.ehviewer.core.util.mapNotNull
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.EhUtils
-import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.exception.FatalException
 import com.hippo.ehviewer.spider.COMIC_INFO_FILE
@@ -75,7 +74,6 @@ import com.hippo.ehviewer.util.AppConfig
 import com.hippo.ehviewer.util.FileUtils
 import com.hippo.ehviewer.util.insertWith
 import com.hippo.ehviewer.util.runAssertingNotMainThread
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -106,7 +104,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         get() = allInfoList
 
     // All download info map
-    private val mAllInfoMap = ConcurrentHashMap(allInfoList.associateBy { it.gid })
+    private val mAllInfoMap = allInfoList.associateBy { it.gid } as MutableMap<Long, DownloadInfo>
 
     // All labels without default label
     // Create the SnapshotStateList first in case the database query is time-consuming
@@ -144,43 +142,14 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     internal suspend fun <T> withIncrementalSources(gids: Collection<Long>, action: suspend (Set<Long>) -> T): T = galleryWorkGate.withAvailableExports(gids, ::isGalleryIdle, action)
 
-    internal suspend fun findIncrementalSources(versions: List<GalleryVersionNode>): List<IncrementalSourceOffer> = mutex.withLock {
-        versions.mapNotNull { node ->
-            val info = mAllInfoMap[node.ref.gid]?.takeIf { it.token == node.ref.token } ?: return@mapNotNull null
-            IncrementalSourceOffer(node, EhUtils.getSuitableTitle(info), info.state)
+    internal suspend fun pauseIncrementalSources(gids: Set<Long>) {
+        queueRequestMutex.withLock {
+            val selected = gids.filter { getDownloadState(it).isQueuedDownload }
+            mutex.withLock { stopRangeDownloadInternal(selected.toLongArray()) }
+            selected.mapNotNull(mAllInfoMap::get).forEach { mutableNotifyFlow.emit(it) }
+            if (selected.isNotEmpty()) ensureDownload()
         }
-    }
-
-    internal suspend fun <T> withIncrementalTarget(gid: Long, action: suspend (release: () -> Unit) -> T): T = galleryWorkGate.withReleasableExport(gid, "Incremental target is in use", { isGalleryIdle(gid) }, action)
-
-    internal suspend fun pauseIncrementalSources(authorized: Set<GalleryVersionRef>, onPaused: (Long) -> Unit) {
-        val paused = mutableListOf<DownloadInfo>()
-        try {
-            queueRequestMutex.withLock {
-                mutex.withLock {
-                    for (identity in authorized.sortedBy { it.gid }) {
-                        currentCoroutineContext().ensureActive()
-                        val queued = mAllInfoMap[identity.gid] ?: continue
-                        if (queued.token != identity.token || !queued.state.isQueuedDownload) continue
-                        if (mCurrentTask !== queued && mWaitList.none { it === queued }) continue
-                        withContext(NonCancellable) {
-                            stopDownloadInternal(identity.gid)?.let {
-                                paused += it
-                                onPaused(it.gid)
-                            }
-                        }
-                    }
-                }
-            }
-        } finally {
-            if (paused.isNotEmpty()) {
-                launch {
-                    paused.forEach { mutableNotifyFlow.emit(it) }
-                    ensureDownload()
-                }
-            }
-        }
-        paused.forEach { SpiderQueen.awaitRetired(it.gid) }
+        gids.sorted().forEach { SpiderQueen.awaitRetired(it) }
     }
 
     internal suspend fun incrementalSource(ref: GalleryVersionRef, root: Path): DownloadInfo? = sortMutex.withLock {
@@ -200,7 +169,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         val entry = sortMutex.withLock {
             check(root == downloadLocation && root.isDirectory)
             val existing = mAllInfoMap[info.gid]
-            check(existing == null || (existing.token == info.token && existing.state != DownloadInfo.STATE_FINISH && !existing.state.isQueuedDownload))
+            check(existing == null || (existing.token == info.token && existing.state != DownloadInfo.STATE_FINISH && existing.archiveFile == null))
             val mapped = EhDB.getDownloadDirname(info.gid)
             val name = mapped ?: FileUtils.sanitizeFilename("${info.gid}-${EhUtils.getSuitableTitle(info)}")
             val directory = root / name
@@ -213,7 +182,6 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
                 check((local?.gid == info.gid && local.token == info.token) || (existing != null && !hasIdentityFile))
             } else {
                 directory.mkdirs()
-                check(directory.isDirectory) { "Download directory is unavailable" }
             }
             if (existing != null) {
                 if (mapped == null) EhDB.putDownloadDirname(info.gid, name)
@@ -239,44 +207,14 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         }
     }
 
-    internal suspend fun queueIncrementalTarget(
-        entry: DownloadInfo,
-        target: GalleryVersionRef,
-        root: Path,
-        dirname: String,
-        release: () -> Unit,
-        onCommitted: () -> Unit,
-    ): Boolean {
-        val queued = queueRequestMutex.withLock {
-            mutex.withLock {
-                sortMutex.withLock targetCheck@{
-                    val directory = root / dirname
-                    if (root != downloadLocation || mAllInfoMap[target.gid] !== entry || entry.gid != target.gid ||
-                        entry.token != target.token || entry.dirname != dirname || EhDB.getDownloadDirname(entry.gid) != dirname ||
-                        EhDB.directoryOwnedByAnotherDownload(dirname, entry.gid) || !directory.isDirectory ||
-                        entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH
-                    ) {
-                        return@targetCheck false
-                    }
-                    check(canQueueGallery(entry)) { appCtx.getString(R.string.cached_export_offline_only) }
-                    currentCoroutineContext().ensureActive()
-                    withContext(NonCancellable) {
-                        enqueueLocked(entry)
-                        release()
-                        onCommitted()
-                    }
-                    true
-                }
-            }
+    internal suspend fun queueIncrementalTarget(entry: DownloadInfo): Boolean = queueRequestMutex.withLock {
+        if (mAllInfoMap[entry.gid] !== entry) return@withLock false
+        if (entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH) return@withLock true
+        currentCoroutineContext().ensureActive()
+        withContext(NonCancellable) {
+            galleryWorkGate.withDownload(entry.gid) { startDownloadInternal(entry.galleryInfo, entry.label) } &&
+                (entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH)
         }
-        if (queued) {
-            // The scheduler obtains the queue mutex itself and belongs to DownloadManager.
-            launch {
-                mutableNotifyFlow.emit(entry)
-                ensureDownload()
-            }
-        }
-        return queued
     }
 
     private fun notifyExportBusy() {
@@ -414,87 +352,93 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         }
     }
 
-    private suspend fun enqueueLocked(info: DownloadInfo) {
-        val previous = info.state
-        withContext(NonCancellable) {
-            info.state = DownloadInfo.STATE_WAIT
-            try {
-                EhDB.putDownloadInfo(info)
-            } catch (error: Exception) {
-                info.state = previous
-                throw error
-            }
-            mWaitList.addLast(info)
-        }
-    }
-
     suspend fun startDownload(galleryInfo: BaseGalleryInfo, label: String?) {
-        var queued: DownloadInfo? = null
-        var history: DownloadInfo? = null
         queueRequestMutex.withLock {
-            if (!galleryWorkGate.withDownload(galleryInfo.gid) {
-                    if (canQueueGallery(galleryInfo)) {
-                        queued = mutex.withLock queue@{
-                            val existing = mAllInfoMap[galleryInfo.gid]
-                            if (existing?.state?.isQueuedDownload == true) return@queue null
-                            if (existing != null) {
-                                enqueueLocked(existing)
-                                existing
-                            } else {
-                                sortMutex.withLock {
-                                    val info = DownloadInfo(galleryInfo.asEntity(), galleryInfo.downloadDirname())
-                                    info.label = label
-                                    enqueueLocked(info)
-                                    allInfoList.insertWith(info, sortMode.comparator())
-                                    mAllInfoMap[info.gid] = info
-                                    history = info
-                                    info
-                                }
-                            }
-                        }
-                    }
-                }
-            ) {
-                notifyExportBusy()
-            }
+            if (!galleryWorkGate.withDownload(galleryInfo.gid) { startDownloadInternal(galleryInfo, label) }) notifyExportBusy()
         }
-        queued?.let { mutableNotifyFlow.emit(it) }
-        if (queued != null) ensureDownload()
-        history?.let { EhDB.putHistoryInfo(it) }
     }
 
-    suspend fun startRangeDownload(gidList: LongArray) = queueDownloads(includeFinished = true) {
-        gidList.distinct().mapNotNull(mAllInfoMap::get)
+    private suspend fun startDownloadInternal(galleryInfo: BaseGalleryInfo, label: String?) {
+        if (mCurrentTask?.gid == galleryInfo.gid) {
+            // It is current task
+            return
+        }
+        if (!canQueueGallery(galleryInfo)) return
+
+        // Check in download list
+        var info = mAllInfoMap[galleryInfo.gid]
+        if (info != null) { // Get it in download list
+            if (info.state != DownloadInfo.STATE_WAIT) {
+                // Set state DownloadInfo.STATE_WAIT
+                info.state = DownloadInfo.STATE_WAIT
+                // Add to wait list
+                mWaitList.add(info)
+                // Update in DB
+                EhDB.putDownloadInfo(info)
+                // Notify state update
+                mutableNotifyFlow.emit(info)
+                // Make sure download is running
+                ensureDownload()
+            }
+        } else {
+            // It is new download info
+            info = DownloadInfo(galleryInfo.asEntity(), galleryInfo.downloadDirname())
+            info.label = label
+            info.state = DownloadInfo.STATE_WAIT
+            // Add to all download list and map
+            sortMutex.withLock {
+                allInfoList.insertWith(info, sortMode.comparator())
+                mAllInfoMap[galleryInfo.gid] = info
+            }
+
+            // Add to wait list
+            mWaitList.add(info)
+
+            // Save to
+            EhDB.putDownloadInfo(info)
+
+            // Notify
+            mutableNotifyFlow.emit(info)
+            // Make sure download is running
+            ensureDownload()
+
+            // Add it to history
+            EhDB.putHistoryInfo(info)
+        }
     }
 
-    private suspend fun queueDownloads(includeFinished: Boolean, select: suspend () -> List<DownloadInfo>) {
-        val queued = queueRequestMutex.withLock {
+    suspend fun startRangeDownload(gidList: LongArray) {
+        queueRequestMutex.withLock { startRangeDownloadInternal(gidList) }
+    }
+
+    private suspend fun startRangeDownloadInternal(gidList: LongArray) {
+        val updateList = gidList.mapNotNull { mAllInfoMap[it] }
+            .filter {
+                when (it.state) {
+                    DownloadInfo.STATE_NONE, DownloadInfo.STATE_FAILED, DownloadInfo.STATE_FINISH -> true
+                    else -> false
+                }
+            }
+        if (updateList.isNotEmpty()) {
+            val queued = mutableListOf<DownloadInfo>()
             var blocked = false
-            val added = select().filter { info ->
-                info.state == DownloadInfo.STATE_NONE || info.state == DownloadInfo.STATE_FAILED ||
-                    (includeFinished && info.state == DownloadInfo.STATE_FINISH)
-            }.mapNotNull { info ->
-                var ready = false
+            updateList.forEach { info ->
                 if (!galleryWorkGate.withDownload(info.gid) {
                         if (canQueueGallery(info)) {
-                            mutex.withLock {
-                                if (!info.state.isQueuedDownload) {
-                                    enqueueLocked(info)
-                                    ready = true
-                                }
-                            }
+                            info.state = DownloadInfo.STATE_WAIT
+                            EhDB.putDownloadInfo(info)
+                            mutableNotifyFlow.emit(info)
+                            queued += info
                         }
                     }
                 ) {
                     blocked = true
                 }
-                info.takeIf { ready }
             }
+            mWaitList.addAll(queued)
             if (blocked) notifyExportBusy()
-            added
+            ensureDownload()
         }
-        queued.forEach { mutableNotifyFlow.emit(it) }
-        if (queued.isNotEmpty()) ensureDownload()
     }
 
     @Stable
@@ -515,8 +459,39 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         notifyFlow.transform { if (it.gid == info.gid) emit(transform(it)) }
     }.collectAsState(transform(info)).value
 
-    suspend fun startAllDownload() = queueDownloads(includeFinished = false) {
-        sortMutex.withLock { allInfoList.toList() }
+    suspend fun startAllDownload() {
+        queueRequestMutex.withLock { startAllDownloadInternal() }
+    }
+
+    private suspend fun startAllDownloadInternal() {
+        val updateList = sortMutex.withLock {
+            allInfoList.filter {
+                when (it.state) {
+                    DownloadInfo.STATE_NONE, DownloadInfo.STATE_FAILED -> true
+                    else -> false
+                }
+            }
+        }
+        if (updateList.isNotEmpty()) {
+            val queued = mutableListOf<DownloadInfo>()
+            var blocked = false
+            updateList.forEach { info ->
+                if (!galleryWorkGate.withDownload(info.gid) {
+                        if (canQueueGallery(info)) {
+                            info.state = DownloadInfo.STATE_WAIT
+                            EhDB.putDownloadInfo(info)
+                            mutableNotifyFlow.emit(info)
+                            queued += info
+                        }
+                    }
+                ) {
+                    blocked = true
+                }
+            }
+            mWaitList.addAll(queued)
+            if (blocked) notifyExportBusy()
+            ensureDownload()
+        }
     }
 
     suspend fun addDownload(downloadInfoList: List<DownloadInfo>) = sortMutex.withLock {
@@ -641,7 +616,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     suspend fun stopDownload(gid: Long) {
         IncrementalDownload.cancelFor(setOf(gid))
-        val info = queueRequestMutex.withLock { mutex.withLock { stopDownloadInternal(gid) } }
+        val info = mutex.withLock { stopDownloadInternal(gid) }
         if (info != null) {
             // Update listener
             mutableNotifyFlow.emit(info)
@@ -652,7 +627,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     suspend fun stopRangeDownload(gidList: LongArray) {
         IncrementalDownload.cancelFor(gidList.toSet())
-        queueRequestMutex.withLock { mutex.withLock { stopRangeDownloadInternal(gidList) } }
+        mutex.withLock { stopRangeDownloadInternal(gidList) }
 
         // Update listener
         gidList.mapNotNull { mAllInfoMap[it] }.forEach {
@@ -664,24 +639,23 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     }
 
     suspend fun stopAllDownload() {
-        IncrementalDownload.cancelAndAwait()
-        queueRequestMutex.withLock {
-            mutex.withLock {
-                // Stop all in wait list
-                for (info in mWaitList) {
-                    info.state = DownloadInfo.STATE_NONE
-                    // Update in DB
-                    EhDB.putDownloadInfo(info)
+        IncrementalDownload.cancel()
+        IncrementalDownload.awaitCompletion()
+        mutex.withLock {
+            // Stop all in wait list
+            for (info in mWaitList) {
+                info.state = DownloadInfo.STATE_NONE
+                // Update in DB
+                EhDB.putDownloadInfo(info)
 
-                    // Notify
-                    mutableNotifyFlow.emit(info)
-                }
-                mWaitList.clear()
-
-                // Stop current
-                val info = stopCurrentDownloadInternal()
-                info?.let { mutableNotifyFlow.emit(it) }
+                // Notify
+                mutableNotifyFlow.emit(info)
             }
+            mWaitList.clear()
+
+            // Stop current
+            val info = stopCurrentDownloadInternal()
+            info?.let { mutableNotifyFlow.emit(it) }
         }
     }
 

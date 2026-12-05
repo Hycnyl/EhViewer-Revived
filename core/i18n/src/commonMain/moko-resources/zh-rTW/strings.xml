@@ -869,13 +869,7 @@
     <string name="incremental_matching">正在比對本機圖片…</string>
     <string name="incremental_copying">正在重用圖片 %1$d/%2$d</string>
     <string name="incremental_summary">已重用 %1$d 張圖片 · 剩餘 %2$d 頁待下載</string>
-    <string name="incremental_no_sources">找不到本機版本。是否繼續一般下載？</string>
-    <string name="incremental_pausing">正在暫停已授權的下載…</string>
-    <string name="incremental_metadata">正在取得頁面指紋…</string>
-    <string name="incremental_queueing">正在加入下載佇列…</string>
-    <string name="incremental_queued_without_reuse">已加入一般下載佇列。</string>
-    <string name="incremental_other_active">已有增量下載正在準備。</string>
-    <string name="incremental_source_outcomes">已暫停 %1$d 個來源 · 略過 %2$d 個使用中的來源</string>
+    <string name="incremental_no_match">沒有可重用的本機頁面，可以改用一般下載。</string>
     <string name="incremental_cancelled">已取消準備，保留已複製的 %1$d 張圖片。</string>
     <string name="incremental_busy">畫廊使用中。請暫停下載或關閉閱讀器後再試。</string>
     <string name="incremental_failed">準備已停止，已儲存的頁面可用於續傳。</string>

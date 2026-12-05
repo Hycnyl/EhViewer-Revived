@@ -138,15 +138,13 @@ internal fun commitLocalPage(
 
 internal class LocalPageDestinationException(cause: Exception) : IOException(cause.localizedMessage, cause)
 
-internal inline fun <T> destinationOperation(block: () -> T): T = try {
+private inline fun <T> destinationOperation(block: () -> T): T = try {
     block()
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (error: IOException) {
     throw LocalPageDestinationException(error)
 } catch (error: IllegalStateException) {
-    throw LocalPageDestinationException(error)
-} catch (error: SecurityException) {
     throw LocalPageDestinationException(error)
 }
 

@@ -123,7 +123,6 @@ import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
 import com.hippo.ehviewer.download.DownloadsFilterMode
 import com.hippo.ehviewer.download.IncrementalDownload
-import com.hippo.ehviewer.download.IncrementalPhase
 import com.hippo.ehviewer.download.SortMode
 import com.hippo.ehviewer.ui.DrawerHandle
 import com.hippo.ehviewer.ui.IncrementalProgressDialog
@@ -134,6 +133,7 @@ import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryViewToggle
 import com.hippo.ehviewer.ui.navToReader
 import com.hippo.ehviewer.ui.showMoveDownloadLabelList
+import com.hippo.ehviewer.ui.startNormalVersionDownload
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitInputText
@@ -164,11 +164,19 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     var searchBarOffsetY by remember { mutableIntStateOf(0) }
     val animateItems by Settings.animateItems.collectAsState()
     val incremental by IncrementalDownload.state.collectAsState()
-    val preparingGid = incremental?.takeIf { it.preparing }?.target?.gid
-    val preparationResult = incremental?.takeIf { it.phase !in IncrementalPhase.Versions..IncrementalPhase.Confirming }
+    val preparingGid = incremental?.takeIf { it.active }?.target?.gid
     var showPreparation by remember { mutableStateOf(false) }
-    preparationResult?.takeIf { showPreparation }?.let { status ->
-        IncrementalProgressDialog(status, dismiss = { showPreparation = false })
+    val downloadContext = contextOf<Context>()
+    val downloadDialogs = contextOf<DialogState>()
+    incremental?.takeIf { showPreparation }?.let { status ->
+        IncrementalProgressDialog(
+            status,
+            dismiss = { showPreparation = false },
+            normalDownload = {
+                showPreparation = false
+                launch { startNormalVersionDownload(downloadContext, downloadDialogs, status.target) }
+            },
+        )
     }
 
     var fabExpanded by remember { mutableStateOf(false) }
@@ -550,7 +558,7 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
                 }
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                if (preparationResult != null) {
+                if (incremental != null) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.incremental_download)) },
                         onClick = {
