@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,10 +23,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.hippo.ehviewer.client.data.GalleryVersionNode
@@ -136,6 +140,43 @@ class GalleryDialogUiTest {
         val result = mutableListOf<TextLayoutResult>()
         compose.onNodeWithText(posted, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(result) }
         assertEquals(1, result.single().lineCount)
+    }
+
+    @Test
+    fun sharedVersionCardShowsItsIncrementalActionOnlyWhenAvailable() {
+        val availability = mutableStateOf(false)
+        var opens = 0
+        compose.setContent {
+            MaterialTheme(colorScheme = if (availability.value) darkColorScheme() else lightColorScheme()) {
+                Box(Modifier.width(320.dp)) {
+                    GalleryVersionTimelineNode(
+                        node = GalleryVersionNode(GalleryVersionRef(12345678L, null), title = "Fixture version", pages = 12),
+                        roles = emptyList(),
+                        columnWidth = rememberGalleryVersionColumnWidth(null),
+                        first = true,
+                        last = true,
+                        solidBefore = false,
+                        solidAfter = false,
+                        onNavigate = {},
+                        onCopy = {},
+                        onIncremental = if (availability.value) ({ opens++ }) else null,
+                    )
+                }
+            }
+        }
+        val action = compose.onNodeWithContentDescription("Incremental download")
+        action.assertDoesNotExist()
+        compose.runOnIdle { availability.value = true }
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(100)
+        action.performTouchInput { longClick() }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("Incremental download").assertExists()
+        assertEquals(0, opens)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.mainClock.autoAdvance = true
+        action.performClick()
+        assertEquals(1, opens)
     }
 
     @Test
