@@ -110,3 +110,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 已生成并通过覆盖检查的全新离线 Baseline Profile 和 Startup Profile，包含 Pager、Webtoon、ReaderScreen 与 PageLoader。五种 ABI 进入正式编译打包。
 - 五种 ABI 构建通过，未签名 Artifact 为 `15940217400`。[签名及带数据覆盖升级](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47538060179) 正在使用固定构建产物和正式原证书执行，通过后才将同一批公开文件交给发布验证。
 - 正式签名 1.17.32 → 1.17.36 带数据覆盖已通过，实际保留并复查了 SQLite、偏好、持久 SAF 授权、下载文件和缓存。[正式发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47538351652) 已接收同一批签名产物。
+- 1.17.36 正式发布，Android 8、13、16 验证和公开五包 SHA-256 比对通过。清理本轮临时分支和已被新候选替代的产物。
