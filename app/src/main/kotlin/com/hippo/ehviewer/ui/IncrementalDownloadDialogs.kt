@@ -170,24 +170,26 @@ internal fun incrementalVersionActions(
                 status?.isTarget(node.ref) == true && status?.active == true -> ({ visible = node.ref })
                 !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
                 registered != null && registered.token != node.ref.token -> null
-                else -> ({
-                    val target = if (node.ref.gid == detail.gid && node.ref.token == detail.token) {
-                        detail.galleryInfo
-                    } else {
-                        registered?.galleryInfo ?: BaseGalleryInfo(
-                            gid = node.ref.gid,
-                            token = checkNotNull(node.ref.token),
-                            title = node.title,
-                            titleJpn = node.titleJpn,
-                            thumbKey = node.thumbKey,
-                            posted = node.posted,
-                            uploader = node.uploader,
-                            pages = node.pages ?: 0,
-                            category = EhUtils.getCategory(node.category),
-                        )
+                else -> (
+                    {
+                        val target = if (node.ref.gid == detail.gid && node.ref.token == detail.token) {
+                            detail.galleryInfo
+                        } else {
+                            registered?.galleryInfo ?: BaseGalleryInfo(
+                                gid = node.ref.gid,
+                                token = checkNotNull(node.ref.token),
+                                title = node.title,
+                                titleJpn = node.titleJpn,
+                                thumbKey = node.thumbKey,
+                                posted = node.posted,
+                                uploader = node.uploader,
+                                pages = node.pages ?: 0,
+                                category = EhUtils.getCategory(node.category),
+                            )
+                        }
+                        if (IncrementalDownload.analyze(target, loadChain)) visible = node.ref else busy = true
                     }
-                    if (IncrementalDownload.analyze(target, loadChain)) visible = node.ref else busy = true
-                })
+                    )
             }
         }
     }

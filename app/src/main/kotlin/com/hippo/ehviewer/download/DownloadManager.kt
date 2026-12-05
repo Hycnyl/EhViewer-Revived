@@ -151,8 +151,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         }
     }
 
-    internal suspend fun <T> withIncrementalTarget(gid: Long, action: suspend (release: () -> Unit) -> T): T =
-        galleryWorkGate.withReleasableExport(gid, "Incremental target is in use", { isGalleryIdle(gid) }, action)
+    internal suspend fun <T> withIncrementalTarget(gid: Long, action: suspend (release: () -> Unit) -> T): T = galleryWorkGate.withReleasableExport(gid, "Incremental target is in use", { isGalleryIdle(gid) }, action)
 
     internal suspend fun pauseIncrementalSources(authorized: Set<GalleryVersionRef>, onPaused: (Long) -> Unit) {
         val paused = mutableListOf<DownloadInfo>()
@@ -163,6 +162,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
                         currentCoroutineContext().ensureActive()
                         val queued = mAllInfoMap[identity.gid] ?: continue
                         if (queued.token != identity.token || !queued.state.isQueuedDownload) continue
+                        if (mCurrentTask !== queued && mWaitList.none { it === queued }) continue
                         withContext(NonCancellable) {
                             stopDownloadInternal(identity.gid)?.let {
                                 paused += it
@@ -173,9 +173,11 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
                 }
             }
         } finally {
-            if (paused.isNotEmpty()) launch {
-                paused.forEach { mutableNotifyFlow.emit(it) }
-                ensureDownload()
+            if (paused.isNotEmpty()) {
+                launch {
+                    paused.forEach { mutableNotifyFlow.emit(it) }
+                    ensureDownload()
+                }
             }
         }
         paused.forEach { SpiderQueen.awaitRetired(it.gid) }
@@ -422,6 +424,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     suspend fun startDownload(galleryInfo: BaseGalleryInfo, label: String?) {
         var queued: DownloadInfo? = null
+        var history: DownloadInfo? = null
         queueRequestMutex.withLock {
             if (!galleryWorkGate.withDownload(galleryInfo.gid) {
                     if (canQueueGallery(galleryInfo)) {
@@ -438,7 +441,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
                                     enqueueLocked(info)
                                     allInfoList.insertWith(info, sortMode.comparator())
                                     mAllInfoMap[info.gid] = info
-                                    EhDB.putHistoryInfo(info)
+                                    history = info
                                     info
                                 }
                             }
@@ -451,6 +454,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         }
         queued?.let { mutableNotifyFlow.emit(it) }
         if (queued != null) ensureDownload()
+        history?.let { EhDB.putHistoryInfo(it) }
     }
 
     suspend fun startRangeDownload(gidList: LongArray) = queueDownloads(includeFinished = true) {

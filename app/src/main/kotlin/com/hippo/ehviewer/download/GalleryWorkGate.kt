@@ -141,8 +141,7 @@ internal class GalleryWorkGate {
         claims.forEach { (_, claim) -> claim.complete(Unit) }
     }
 
-    suspend fun <T> withExport(gid: Long, busyMessage: String, isIdle: suspend () -> Boolean, action: suspend () -> T): T =
-        withReleasableExport(gid, busyMessage, isIdle) { action() }
+    suspend fun <T> withExport(gid: Long, busyMessage: String, isIdle: suspend () -> Boolean, action: suspend () -> T): T = withReleasableExport(gid, busyMessage, isIdle) { action() }
 
     // The queue may release the claim after committing the entry, while still holding its mutex.
     suspend fun <T> withReleasableExport(

@@ -81,9 +81,8 @@ import splitties.init.appCtx
 
 private const val URI_FLAGS = FLAG_GRANT_READ_URI_PERMISSION or FLAG_GRANT_WRITE_URI_PERMISSION
 
-private fun sameDownloadTree(first: Uri, second: Uri): Boolean =
-    DocumentsContract.isTreeUri(first) && DocumentsContract.isTreeUri(second) && first.authority == second.authority &&
-        DocumentsContract.getTreeDocumentId(first) == DocumentsContract.getTreeDocumentId(second)
+private fun sameDownloadTree(first: Uri, second: Uri): Boolean = DocumentsContract.isTreeUri(first) && DocumentsContract.isTreeUri(second) && first.authority == second.authority &&
+    DocumentsContract.getTreeDocumentId(first) == DocumentsContract.getTreeDocumentId(second)
 
 @Destination<RootGraph>
 @Composable

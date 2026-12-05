@@ -27,14 +27,14 @@ import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.download.tempDownloadDir
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -186,7 +186,6 @@ class IncrementalDownloadTest {
         }
     }
 
-
     @Test
     fun reacquiresCompletedArchiveAndKeepsItsUpdatedLocalFingerprint() = runBlocking(Dispatchers.IO) {
         val previous = Settings.saveAsCbz.value
@@ -249,9 +248,11 @@ class IncrementalDownloadTest {
         val image = png(101)
         try {
             dir.toFile().resolve(perFilename(0, "png")).writeBytes(image)
-            assertTrue(IncrementalDownload.analyze(target) {
-                GalleryVersionChain(ref.gid, GalleryVersionLink.to(ref), GalleryVersionLink.None, GalleryVersionLink.to(ref), mapOf(ref.gid to node), listOf(ref.gid), false)
-            })
+            assertTrue(
+                IncrementalDownload.analyze(target) {
+                    GalleryVersionChain(ref.gid, GalleryVersionLink.to(ref), GalleryVersionLink.None, GalleryVersionLink.to(ref), mapOf(ref.gid to node), listOf(ref.gid), false)
+                },
+            )
             val preview = withTimeout(10_000) {
                 IncrementalDownload.state.first { it?.isTarget(ref) == true && it.phase == IncrementalPhase.Confirming }
             }
@@ -292,13 +293,23 @@ class IncrementalDownloadTest {
             targetDir.toFile().resolve(perFilename(0, "png")).writeBytes(localImage)
             SpiderInfo(other.gid, other.token, 1, mutableMapOf(0 to "1111111111")).write(otherDir / SpiderQueen.SPIDER_INFO_FILENAME)
             SpiderInfo(target.gid, target.token, 2, mutableMapOf(0 to "2222222222", 1 to "3333333333")).write(targetDir / SpiderQueen.SPIDER_INFO_FILENAME)
-            val shown = listOf(offer(source), offer(other))
-            lateSource.state = DownloadInfo.STATE_WAIT
+            val first = offer(source).node.copy(parent = GalleryVersionLink.None, parentVerified = true)
+            val middle = offer(other).node.copy(parent = GalleryVersionLink.to(first.ref), parentVerified = true)
+            val last = offer(target).node.copy(parent = GalleryVersionLink.to(middle.ref), parentVerified = true)
+            val nodes = listOf(first, middle, last).associateBy { it.ref.gid }
             assertTrue(
-                IncrementalDownload.start(IncrementalRequest(target, null, shown, setOf(shown.first().ref))) { _, _, _, _, _ ->
-                    error("The busy source must not be read")
+                IncrementalDownload.analyze(target) {
+                    GalleryVersionChain(last.ref.gid, GalleryVersionLink.to(first.ref), last.parent, GalleryVersionLink.to(last.ref), nodes, nodes.keys.toList(), true)
                 },
             )
+            val preview = withTimeout(10_000) {
+                checkNotNull(IncrementalDownload.state.first { it?.isTarget(last.ref) == true && it.phase == IncrementalPhase.Confirming })
+            }
+            assertEquals(setOf(source.gid, other.gid), preview.sources.keys)
+            assertEquals(checkNotNull(source.title), preview.sources.getValue(source.gid).offer.title)
+            assertEquals(DownloadInfo.STATE_NONE, preview.sources.getValue(source.gid).offer.downloadState)
+            lateSource.state = DownloadInfo.STATE_WAIT
+            assertTrue(IncrementalDownload.confirm(last.ref, label = null, authorized = setOf(first.ref), reuseSources = true))
             withTimeout(15_000) { IncrementalDownload.awaitCompletion() }
             val result = checkNotNull(IncrementalDownload.state.value)
             assertEquals(IncrementalPhase.Queued, result.phase)
@@ -334,9 +345,11 @@ class IncrementalDownloadTest {
             targetDir.toFile().resolve(perFilename(0, "png")).writeBytes(stored)
             SpiderInfo(source.gid, source.token, 1, mutableMapOf(0 to same)).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
             SpiderInfo(target.gid, target.token, 3, mutableMapOf(0 to same, 1 to same, 2 to "2222222222")).write(targetDir / SpiderQueen.SPIDER_INFO_FILENAME)
-            assertTrue(IncrementalDownload.start(IncrementalRequest(target, null, listOf(offer(source)))) { _, _, _, _, _ ->
-                error("Both books already have their required fingerprints")
-            })
+            assertTrue(
+                IncrementalDownload.start(IncrementalRequest(target, null, listOf(offer(source)))) { _, _, _, _, _ ->
+                    error("Both books already have their required fingerprints")
+                },
+            )
             withTimeout(15_000) { IncrementalDownload.awaitCompletion() }
             val result = checkNotNull(IncrementalDownload.state.value)
             assertEquals(IncrementalPhase.Queued, result.phase)

@@ -109,8 +109,7 @@ internal data class IncrementalRequest(
     val identity: GalleryVersionRef = GalleryVersionRef(target.gid, target.token),
 )
 
-internal fun authorizedIncrementalPauses(sources: List<IncrementalSourceOffer>, selected: Set<GalleryVersionRef>) =
-    sources.filter { it.needsPause && it.ref in selected }.mapTo(mutableSetOf()) { it.ref }
+internal fun authorizedIncrementalPauses(sources: List<IncrementalSourceOffer>, selected: Set<GalleryVersionRef>) = sources.filter { it.needsPause && it.ref in selected }.mapTo(mutableSetOf()) { it.ref }
 
 internal typealias IncrementalMetadataRequest = suspend (Long, String, Int, Int, suspend () -> Unit) -> SpiderInfoFetch
 
