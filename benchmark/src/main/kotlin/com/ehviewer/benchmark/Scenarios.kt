@@ -53,9 +53,12 @@ internal fun MacrobenchmarkScope.scrollWebtoon() {
 }
 
 internal fun MacrobenchmarkScope.zoomPage() {
-    val content = checkNotNull(device.findObject(By.pkg(packageName).depth(0)))
-    content.pinchOpen(0.65f)
-    content.pinchClose(0.65f)
+    val reader = By.pkg(packageName).depth(0)
+    device.waitForIdle()
+    checkNotNull(device.findObject(reader)).pinchOpen(0.65f)
+    device.waitForIdle()
+    // Zoom can update the accessibility root before the next gesture.
+    checkNotNull(device.findObject(reader)).pinchClose(0.65f)
     device.waitForIdle()
 }
 
