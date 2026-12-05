@@ -102,3 +102,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 以正式 1.17.35 标签 `0bba3763078364376eaf585ef2f996685b73836d` 的完整树回退。以 1.17.37（180112）构建回退包，为已经安装 1.17.36（180111）的用户提供保留数据的覆盖安装。应用树仅提升版本字段，并核对 1.17.36 → 1.17.37 的实际签名覆盖升级。
 - 已核对正式 1.17.35 全树，唯一差异为版本字段和 AGENT.md。[源码验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47544827420) 已通过。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47544790917) · [定向发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47544846731) 正在执行，后续使用正式 1.17.36 实包做带数据覆盖升级。
 - 构建前 Kotlin 与格式检查以及定向发布检查已通过。正在生成正式回退包的性能配置，签名后先验证 1.17.36（180111）带数据覆盖安装至 1.17.37（180112）。
+- 回退包的新 Baseline Profile 和 Startup Profile 已生成并通过覆盖检查，五种正式 APK 正在打包。
