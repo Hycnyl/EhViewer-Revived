@@ -108,3 +108,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 已替代此前候选，正式源码 `76560b7925ee204047a5ec4e9f1aad48bb62919f`。[新构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533454699) · [JVM 与数据库](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533480351) · [Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533480359) · [缓存回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47533488352)。设备作业用正式下载队列验证零复用、部分复用与完整复用能启动，签名仍需 1.17.32 → 1.17.36 带数据覆盖验收。
 - 最终 Android 35 设备回归 22 项全部通过，部分和零复用的实际入队、来源在两次占用之间生成归档、历史稀疏 CBZ、取消/目录切换及原有归档保护均已验证。最终 JVM 和缓存回归均通过，仍在生成用于五种 ABI 的全新正式 Profile。
 - 已生成并通过覆盖检查的全新离线 Baseline Profile 和 Startup Profile，包含 Pager、Webtoon、ReaderScreen 与 PageLoader。五种 ABI 进入正式编译打包。
+- 五种 ABI 构建通过，未签名 Artifact 为 `15940217400`。[签名及带数据覆盖升级](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47538060179) 正在使用固定构建产物和正式原证书执行，通过后才将同一批公开文件交给发布验证。
