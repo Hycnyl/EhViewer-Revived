@@ -111,3 +111,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 更新后的基准夹具通过完整离线 Baseline Profile 与 Startup Profile 生成，Pager、Webtoon、ReaderScreen 和 PageLoader 覆盖检查通过。五种 ABI 进入正式编译打包。
 - 正式构建已通过，新 Profile 已随五种 ABI 打包。[签名与历史升级验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47480178660) 正在运行。先核对唯一构建产物和原发布证书，再验证正式签名 1.17.32 → 1.17.35 的带数据覆盖安装。
 - 五种 ABI 已使用原证书签名。正式 1.17.32 → 1.17.35 带数据覆盖安装通过，保留真实 Room 数据、设置、SAF 授权、下载文件和缓存。[正式发布校验](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47480454308) 已启动。
+- 1.17.35 已公开发布。Android 8、13、16 安装和公开 APK 摘要比对通过，开始清理本轮临时分支和过时测试产物。
