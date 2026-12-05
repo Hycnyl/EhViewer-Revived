@@ -54,6 +54,7 @@ class GalleryNewerVersionLoader(
     val state = mutableState.asStateFlow()
 
     suspend fun load(retry: Boolean = false) = mutex.withLock {
+        if (validationFinished && !retry) return@withLock
         if (retry) invalidateFailedAttempts()
         remaining = requestBudget
         validationFinished = false

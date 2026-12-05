@@ -3,6 +3,7 @@ package com.hippo.ehviewer.spider
 
 import com.ehviewer.core.files.SystemFileSystem
 import com.ehviewer.core.files.exists
+import com.ehviewer.core.files.metadataOrNull
 import com.ehviewer.core.files.openFileDescriptor
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhApplication.Companion.imageCache
@@ -25,24 +26,49 @@ internal data class IncrementalPage(
     val archiveName: String? = null,
 )
 
-internal data class IndexedDownloadPages(val gid: Long, val pages: List<IncrementalPage>, val archive: Path?) {
-    fun needsTokens(info: SpiderInfo?, limit: Int, checkpoint: () -> Unit): Boolean {
-        val bound = info?.authoritativePages?.takeIf { it > 0 } ?: limit
-        if (pages.any {
-                it.page.index < bound && info?.pTokenMap?.containsKey(it.page.index) != true &&
-                    (it.path == null || hasIncrementalLoosePage(it))
+internal data class IndexedDownloadPages(
+    val gid: Long,
+    val pages: List<IncrementalPage>,
+    val archive: Path?,
+    val archiveStamp: Pair<Long, Long>? = null,
+    val archiveReadFailed: Boolean = false,
+) {
+    val observedPageCount = (pages.maxOfOrNull { it.page.index } ?: -1) + 1
+
+    fun needsTokens(info: SpiderInfo?, confirmedPages: Int, cacheRange: Int, checkpoint: () -> Unit): Boolean {
+        val limit = confirmedPages.takeIf { it > 0 } ?: MAX_RESCUE_PAGES
+        val recorded = info?.authoritativePages ?: 0
+        val confirmRange = if (confirmedPages > 0) recorded != confirmedPages else recorded == 0 || observedPageCount > recorded
+        fun needsPage(index: Int) = confirmRange || info?.pTokenMap?.get(index)?.isGalleryPageToken() != true
+        if (pages.any { image ->
+                checkpoint()
+                image.page.index < limit && needsPage(image.page.index) && (image.path == null || hasIncrementalLoosePage(image))
             }
         ) {
             return true
         }
-        return (0 until bound).any { index ->
+        return (0 until minOf(limit, cacheRange)).any { index ->
             checkpoint()
-            info?.pTokenMap?.containsKey(index) != true && hasIncrementalCachedPage(gid, index)
+            needsPage(index) && hasIncrementalCachedPage(gid, index)
         }
     }
 }
 
-internal fun indexDownloadPages(gid: Long, directory: Path?, temporary: Path?, archive: Path?, checkpoint: () -> Unit): IndexedDownloadPages {
+internal fun indexDownloadPages(
+    gid: Long,
+    directory: Path?,
+    temporary: Path?,
+    archive: Path?,
+    checkpoint: () -> Unit,
+    previous: IndexedDownloadPages? = null,
+): IndexedDownloadPages {
+    val stamp = archive?.metadataOrNull()?.run {
+        val size = size ?: return@run null
+        val modified = lastModifiedAtMillis?.takeIf { it > 0 } ?: return@run null
+        size to modified
+    }
+    val indexed = previous != null && stamp != null && stamp == previous.archiveStamp && previous.archive == archive && !previous.archiveReadFailed
+    var archiveReadFailed = false
     val pages = buildList {
         fun addLoose(parent: Path?, storage: IncrementalStorage) {
             val files = parent?.let(SystemFileSystem::listOrNull).orEmpty().sortedBy { it.name }
@@ -56,18 +82,23 @@ internal fun indexDownloadPages(gid: Long, directory: Path?, temporary: Path?, a
         addLoose(directory, IncrementalStorage.Loose)
         if (temporary != directory) addLoose(temporary, IncrementalStorage.Temporary)
         if (archive != null) {
-            val entries = inspectIncrementalArchive(archive, checkpoint)
-            for ((name, count) in entries.groupingBy { it }.eachCount()) {
-                if (count != 1) continue
-                val page = parseRescuePageName(name) ?: continue
-                add(IncrementalPage(page, IncrementalStorage.Archive, archiveName = name))
+            if (indexed) {
+                addAll(checkNotNull(previous).pages.filter { it.storage == IncrementalStorage.Archive })
+            } else {
+                val entries = inspectIncrementalArchive(archive, checkpoint)
+                archiveReadFailed = entries == null
+                for ((name, count) in entries.orEmpty().groupingBy { it }.eachCount()) {
+                    if (count != 1) continue
+                    val page = parseRescuePageName(name) ?: continue
+                    add(IncrementalPage(page, IncrementalStorage.Archive, archiveName = name))
+                }
             }
         }
     }
-    return IndexedDownloadPages(gid, pages, archive)
+    return IndexedDownloadPages(gid, pages, archive, stamp, archiveReadFailed)
 }
 
-private fun inspectIncrementalArchive(file: Path, checkpoint: () -> Unit): List<String> = localCandidate {
+private fun inspectIncrementalArchive(file: Path, checkpoint: () -> Unit): List<String>? = localCandidate {
     openIncrementalZip(file)?.use { zip ->
         zip.zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
     } ?: file.withRescueInput { stream ->
@@ -83,7 +114,7 @@ private fun inspectIncrementalArchive(file: Path, checkpoint: () -> Unit): List<
             }
         }
     }
-}.orEmpty()
+}
 
 private class IncrementalZip(val zip: ZipFile, private val descriptor: AutoCloseable?) : AutoCloseable {
     override fun close() {
@@ -132,6 +163,7 @@ internal fun withIncrementalArchive(
     pending: Map<String, List<Int>>,
     checkpoint: () -> Unit,
     stillNeeded: (Int) -> Boolean,
+    onFailure: () -> Unit,
     copy: (InputStream, String, RescueFingerprint?, Int) -> Unit,
 ) {
     if (pending.isEmpty()) return
@@ -140,12 +172,17 @@ internal fun withIncrementalArchive(
         indexed.use {
             for ((name, targets) in pending) {
                 checkpoint()
-                val entry = it.zip.getEntry(name) ?: continue
+                if (targets.none(stillNeeded)) continue
+                val entry = it.zip.getEntry(name)
+                if (entry == null) {
+                    onFailure()
+                    continue
+                }
                 val extension = parseRescuePageName(name)?.extension ?: continue
                 val fingerprint = RescueFingerprint(entry.size, entry.crc).takeIf { pair -> pair.size > 0 && pair.crc >= 0 }
                 for (target in targets) {
                     if (!stillNeeded(target)) continue
-                    localCandidate { it.zip.getInputStream(entry).use { input -> copy(input, extension, fingerprint, target) } }
+                    localCandidate(onFailure) { it.zip.getInputStream(entry).use { input -> copy(input, extension, fingerprint, target) } }
                 }
             }
         }
@@ -154,7 +191,7 @@ internal fun withIncrementalArchive(
 
     // A pipe has no central directory access. Read in order and spool only one matched
     // entry at a time, so repeated fingerprints still get independent target files.
-    localCandidate {
+    localCandidate(onFailure) {
         archive.withRescueInput { stream ->
             ZipInputStream(stream).use { zip ->
                 val discard = ByteArray(64 * 1024)
@@ -169,11 +206,11 @@ internal fun withIncrementalArchive(
                     }
                     val page = File.createTempFile("incremental-page-", ".tmp", appCtx.cacheDir)
                     try {
-                        val fingerprint = localCandidate {
+                        val fingerprint = localCandidate(onFailure) {
                             page.outputStream().use { readRescueBytes(zip, it, name.extension, checkpoint) }
                         } ?: continue
                         for (target in targets) {
-                            localCandidate { page.inputStream().use { copy(it, name.extension, fingerprint, target) } }
+                            localCandidate(onFailure) { page.inputStream().use { copy(it, name.extension, fingerprint, target) } }
                         }
                     } finally {
                         page.delete()
@@ -184,7 +221,7 @@ internal fun withIncrementalArchive(
     }
 }
 
-internal inline fun <T> localCandidate(block: () -> T): T? = try {
+internal inline fun <T> localCandidate(onFailure: () -> Unit = {}, block: () -> T): T? = try {
     block()
 } catch (cancelled: CancellationException) {
     throw cancelled
@@ -192,5 +229,6 @@ internal inline fun <T> localCandidate(block: () -> T): T? = try {
     throw writeFailure
 } catch (error: Exception) {
     logcat("IncrementalDownload", error)
+    onFailure()
     null
 }

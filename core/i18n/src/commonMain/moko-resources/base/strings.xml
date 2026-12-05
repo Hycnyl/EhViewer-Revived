@@ -942,7 +942,13 @@
     <string name="incremental_matching">Matching local pages…</string>
     <string name="incremental_copying">Reusing images %1$d/%2$d</string>
     <string name="incremental_summary">Reused %1$d images · %2$d left to download</string>
-    <string name="incremental_no_match">No local pages could be reused. You can start a normal download.</string>
+    <string name="incremental_no_sources">No local version was found. Continue with a normal download?</string>
+    <string name="incremental_pausing">Pausing authorized downloads…</string>
+    <string name="incremental_metadata">Reading page fingerprints…</string>
+    <string name="incremental_queueing">Adding to the download queue…</string>
+    <string name="incremental_queued_without_reuse">Added to the normal download queue.</string>
+    <string name="incremental_other_active">An incremental download is already being prepared.</string>
+    <string name="incremental_source_outcomes">Paused %1$d sources · Skipped %2$d busy sources</string>
     <string name="incremental_cancelled">Preparation cancelled. %1$d copied images were kept.</string>
     <string name="incremental_busy">Gallery in use. Pause its download or close its reader and try again.</string>
     <string name="incremental_failed">Incremental preparation stopped. Saved pages are available to resume.</string>

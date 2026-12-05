@@ -43,7 +43,6 @@ import com.hippo.ehviewer.client.data.GalleryVersionLoadStrategy
 import com.hippo.ehviewer.client.data.GalleryVersionLoader
 import com.hippo.ehviewer.client.data.GalleryVersionRole
 import com.hippo.ehviewer.client.data.GalleryVersionSeed
-import com.hippo.ehviewer.client.data.relatedVersionRefs
 import com.hippo.ehviewer.util.addTextToClipboard
 import kotlinx.coroutines.launch
 
@@ -75,13 +74,9 @@ fun GalleryNewerVersionsBottomSheet(detail: GalleryDetail, onNavigate: (String) 
             strategy = GalleryVersionLoadStrategy.fromPreference(Settings.galleryVersionLoadStrategy.value),
         )
     }
-    val hints = state.nodes.values.map { it.ref } + state.confirmedMetadata.values.flatMap { row ->
-        listOfNotNull(row.first.ref, row.node?.parent?.ref, row.latest.ref)
-    }
-    val incremental = incrementalVersionActions(detail, hints) { target ->
-        if (!fullLoader.state.value.traceComplete) fullLoader.expand(retry = fullLoader.state.value.expansionAttempted)
-        val resolved = fullLoader.state.value
-        if (resolved.hasCycle) emptyList() else relatedVersionRefs(resolved.nodes, target).mapNotNull { resolved.nodes[it.gid] }
+    val incremental = incrementalVersionActions(detail) {
+        loader.load()
+        fullLoader.expand()
     }
     val visible = state.orderedGids.mapNotNull(state.nodes::get)
     val width = rememberGalleryVersionColumnWidth(visible.mapNotNull { it.posted }.maxByOrNull(String::length))

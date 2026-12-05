@@ -349,7 +349,7 @@ class DownloadService :
 
     private fun checkStopSelf() {
         launch {
-            if (!IncrementalDownload.active && deferredMgr.await().isIdle) {
+            if (!IncrementalDownload.preparing && deferredMgr.await().isIdle) {
                 stopSelf()
             }
         }

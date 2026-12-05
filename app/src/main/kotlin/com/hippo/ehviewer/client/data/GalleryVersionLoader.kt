@@ -2,6 +2,11 @@ package com.hippo.ehviewer.client.data
 
 import com.hippo.ehviewer.client.MAX_REQUEST_SIZE
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +23,11 @@ class GalleryVersionLoader(
     private val strategy: GalleryVersionLoadStrategy = GalleryVersionLoadStrategy.GND_FIRST,
 ) {
     private val mutex = Mutex()
+    private class Expansion(val result: Deferred<GalleryVersionChain>, var callers: Int = 0)
+
+    private val expansionLock = Any()
+    private var expansion: Expansion? = null
+    private var expansionFinished = false
     private val initialCandidates = if (strategy == GalleryVersionLoadStrategy.GND_FIRST) seed.newer else emptyList()
     private val nodes = (initialCandidates + seed.viewed).associateBy { it.ref.gid }.toMutableMap()
     private val attempts = mutableMapOf<GalleryVersionRef, GalleryVersionMetadata>()
@@ -46,13 +56,39 @@ class GalleryVersionLoader(
     val state = mutableState.asStateFlow()
 
     suspend fun loadKeys(retry: Boolean = false) = load(retry, expand = false)
-    suspend fun expand(retry: Boolean = false) = load(retry, expand = true)
+    suspend fun expand(retry: Boolean = false): GalleryVersionChain {
+        val context = currentCoroutineContext()
+        val pending = synchronized(expansionLock) {
+            val running = expansion?.takeUnless { it.result.isCompleted || it.result.isCancelled }
+            if (running == null && expansionFinished && !retry) return state.value
+            val shared = running ?: Expansion(
+                CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.LAZY) {
+                    load(retry, expand = true)
+                    synchronized(expansionLock) { expansionFinished = true }
+                    state.value
+                },
+            ).also { expansion = it }
+            shared.callers++
+            shared
+        }
+        try {
+            return pending.result.await()
+        } finally {
+            synchronized(expansionLock) {
+                if (--pending.callers == 0) {
+                    if (expansion === pending) expansion = null
+                    pending.result.cancel()
+                }
+            }
+        }
+    }
 
     suspend fun retry(expanded: Boolean) {
         if (state.value.needsFullRetry(expanded)) expand(retry = true) else loadKeys(retry = true)
     }
 
     private suspend fun load(retry: Boolean, expand: Boolean) = mutex.withLock {
+        if (!expand && !retry && keysLoadedOnce) return@withLock
         if (retry) invalidateFailedAttempts()
         remaining = requestBudget
         phaseIssues.clear()
