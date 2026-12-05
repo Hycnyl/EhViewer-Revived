@@ -107,3 +107,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 最终候选的 Kotlin、格式检查和定向 JVM 验证已通过，覆盖版本卡图标可用条件、长按提示和点击行为，以及缓存清理、pToken 合并和多来源匹配。独立缓存清理工作流已通过，正式 Build 已开始重新采集离线 Baseline 与 Startup Profile。
 - 最终候选的 Android 35 定向回归通过，包含多来源匹配、散图与 CBZ、SAF、取消和 600/650 页救援范围。签名步骤仍等待本轮新 Profile 和五种 ABI 产物，签名后先跑 1.17.32 带数据覆盖。
 - 首次正式构建的 Pager Profile 采集失败。报告确认测试在放大后复用了已失效的 UiAutomator 节点。只修改 benchmark 手势夹具，在两次手势间等待并重新获取节点后重跑。应用源码与定向检查通过的 `163b7a269fd31f669599988c64f148cfb2f49a91` 一致。
+- 当前正式候选为 `0bba3763078364376eaf585ef2f996685b73836d`。[更新后的完整构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47476366825) 会重采四个离线场景的 Profile。与已验候选逐文件比较，差异只有 benchmark 的缩放手势夹具和本进度区；沿用通过的定向 JVM、Android 35 和缓存清理结果。[首次构建报告解析](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47476288542)。
