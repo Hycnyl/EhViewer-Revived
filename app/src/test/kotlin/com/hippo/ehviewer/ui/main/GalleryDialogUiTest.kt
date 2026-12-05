@@ -167,8 +167,8 @@ class GalleryDialogUiTest {
         val action = compose.onNodeWithContentDescription("Incremental download")
         action.assertDoesNotExist()
         compose.runOnIdle { availability.value = true }
+        action.assertExists()
         compose.mainClock.autoAdvance = false
-        compose.mainClock.advanceTimeBy(100)
         action.performTouchInput { longClick() }
         compose.mainClock.advanceTimeBy(200)
         compose.onNodeWithText("Incremental download").assertExists()

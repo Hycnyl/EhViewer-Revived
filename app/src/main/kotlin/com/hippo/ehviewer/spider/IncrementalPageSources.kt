@@ -32,7 +32,9 @@ internal data class IndexedDownloadPages(val gid: Long, val pages: List<Incremen
                 it.page.index < bound && info?.pTokenMap?.containsKey(it.page.index) != true &&
                     (it.path == null || hasIncrementalLoosePage(it))
             }
-        ) return true
+        ) {
+            return true
+        }
         return (0 until bound).any { index ->
             checkpoint()
             info?.pTokenMap?.containsKey(index) != true && hasIncrementalCachedPage(gid, index)
