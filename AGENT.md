@@ -104,3 +104,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 构建前 Kotlin 与格式检查以及定向发布检查已通过。正在生成正式回退包的性能配置，签名后先验证 1.17.36（180111）带数据覆盖安装至 1.17.37（180112）。
 - 回退包的新 Baseline Profile 和 Startup Profile 已生成并通过覆盖检查，五种正式 APK 正在打包。
 - 五种 APK 已完成构建，未签名 Artifact `15945345462` 已固定。[签名与 1.17.36 带数据覆盖验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47549475142) 正在运行，通过后交由正式发布验证。
+- 正式签名 1.17.36 → 1.17.37 带数据覆盖已通过，复查了 SQLite、偏好、持久 SAF 授权、下载文件和缓存。[正式发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47549768190) 正在处理同一批签名产物。
