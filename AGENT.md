@@ -12,7 +12,7 @@
 ## 基线与发布
 
 - 功能源自 `Hycnyl/EhViewer` 的 `v1.17.8`，对应清理后的提交 `92923877ef671e33aa56f69688daa46af6e59ec6`；新仓库独立起始，不继承旧 Git 历史。四种语言 README 继承旧仓库最新的用户文档与完整素材引用，保留 LICENSE、NOTICE 和源码版权说明。
-- 应用名保持 `EhViewer`，正式包名保持 `moe.hycnyl.ehviewer`。当前正式版本为 `1.17.34` / `180109`，上个正式版为 `1.17.33` / `180108`，接续旧版 `1.17.8` / `180083` 和 `1.17.9` / `180084`。后续沿用版本体系，版本码递增。
+- 应用名保持 `EhViewer`，正式包名保持 `moe.hycnyl.ehviewer`。当前正式版本为 `1.17.35` / `180110`，上个正式版为 `1.17.34` / `180109`，接续旧版 `1.17.8` / `180083` 和 `1.17.9` / `180084`。后续沿用版本体系，版本码递增。
 - 任何实际影响用户的改动完成后，除非维护者明确禁止，都须提升 versionName/versionCode，使用 GitHub Actions 发布正式 Release；提供 universal、arm64-v8a、armeabi-v7a、x86_64、x86 五种 APK，并附简短变更说明与 SHA-256 校验和。不得使用 `[skip ci]` 绕过这条规则。
 - README 保持简洁，变更通常只在“变更”章节简要记录；允许修正仓库链接、安装要求和迁移说明。不得随意重写其余内容或丢失截图、素材和致谢。
 - 单轮只改一个目标不是硬性限制。缓存导出、下载恢复和归档格式继承 1.17.8 的当前行为，维护者没有将其固化为不可修改的长期规则。
@@ -95,20 +95,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 本轮以 1.17.34 为基线实现 1.17.35 增量下载。已核对版本链、现有工作门、下载队列、归档与单页安全发布。设计为可信版本关系下的多来源指纹匹配，先登记目标并逐页发布，再交回现有队列。发布前运行带实际数据的 1.17.32 覆盖升级验收。
-- 已实现 MPV 可信总页数复用、散图/临时散图/归档/Coil 来源索引、按 pToken 多候选匹配和单页安全提交；应用级准备任务和下载队列、暂停、删除已接通。接下来完成版本链入口、离线范围边界及历史覆盖验证。
-- 版本链两个入口共用确认、标签选择和进度窗口，下载列表/瀑布流可重新打开准备进度。源代码区分下载权威页数与多出的本地离线页；候选版本 1.17.35（180110），进入首轮编译验证和测试夹具建设。
-- 已加入跨版本、四类来源、散图/CBZ、SAF、取消及 600/650 页定向用例。覆盖升级夹具以正式签名 APK 的进程写入真实 Room/Settings，登记 Android 持久 SAF 授权，放入散图、完成 CBZ、持久临时图、Coil 元数据和两版 .ehviewer。先用已发布 1.17.34 验证夹具，最终用同一工具验证 1.17.35。
-- 中断前的首轮 JVM 和 Android 35 的 17 项定向回归已通过。正式签名 1.17.32 → 1.17.34 带数据预演通过，包含持久 SAF 授权、Room、偏好、散图、CBZ、未完成临时页及历史元数据。最终候选重跑并发、归档按需读取和旧文本回归，签名后的 1.17.32 → 1.17.35 仍是发布门槛。
-- 最终 APK 源码 `163b7a269fd31f669599988c64f148cfb2f49a91` 已进入 main。[定向 JVM 与版本卡](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47473276941) · [Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47473276948) · [缓存清理](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47473306322) · [正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47473295059)。[签名升级夹具预演](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47403959569) 已通过。正式签名后先运行实际 1.17.32 → 1.17.35 带数据覆盖，再交给正式发布。
-- 最终候选的 Kotlin、格式检查和定向 JVM 验证已通过，覆盖版本卡图标可用条件、长按提示和点击行为，以及缓存清理、pToken 合并和多来源匹配。独立缓存清理工作流已通过，正式 Build 已开始重新采集离线 Baseline 与 Startup Profile。
-- 最终候选的 Android 35 定向回归通过，包含多来源匹配、散图与 CBZ、SAF、取消和 600/650 页救援范围。签名步骤仍等待本轮新 Profile 和五种 ABI 产物，签名后先跑 1.17.32 带数据覆盖。
-- 首次正式构建的 Pager Profile 采集失败。报告确认测试在放大后复用了已失效的 UiAutomator 节点。只修改 benchmark 手势夹具，在两次手势间等待并重新获取节点后重跑。应用源码与定向检查通过的 `163b7a269fd31f669599988c64f148cfb2f49a91` 一致。
-- 当前正式候选为 `0bba3763078364376eaf585ef2f996685b73836d`。[更新后的完整构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47476366825) 会重采四个离线场景的 Profile。与已验候选逐文件比较，差异只有 benchmark 的缩放手势夹具和本进度区；沿用通过的定向 JVM、Android 35 和缓存清理结果。[首次构建报告解析](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47476288542)。
-- 更新后的基准夹具通过完整离线 Baseline Profile 与 Startup Profile 生成，Pager、Webtoon、ReaderScreen 和 PageLoader 覆盖检查通过。五种 ABI 进入正式编译打包。
-- 正式构建已通过，新 Profile 已随五种 ABI 打包。[签名与历史升级验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47480178660) 正在运行。先核对唯一构建产物和原发布证书，再验证正式签名 1.17.32 → 1.17.35 的带数据覆盖安装。
-- 五种 ABI 已使用原证书签名。正式 1.17.32 → 1.17.35 带数据覆盖安装通过，保留真实 Room 数据、设置、SAF 授权、下载文件和缓存。[正式发布校验](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47480454308) 已启动。
-- 1.17.35 已公开发布。Android 8、13、16 安装和公开 APK 摘要比对通过，开始清理本轮临时分支和过时测试产物。
