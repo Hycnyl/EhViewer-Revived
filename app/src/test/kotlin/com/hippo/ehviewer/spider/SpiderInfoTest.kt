@@ -21,6 +21,15 @@ class SpiderInfoTest {
     )
 
     @Test
+    fun legacySidecarStillSuppliesPageTokensForReuse() {
+        val metadata = requireNotNull(decodeCompatibleSpiderInfo("VERSION 2\n0\n420005\nabcdef1234\n0\n1\n40\n3\n0 0123456789\n".encodeToByteArray()))
+        assertEquals(420005L, metadata.gid)
+        assertEquals(3, metadata.authoritativePages)
+        assertEquals(40, metadata.previewPerPage)
+        assertEquals(mapOf(0 to "0123456789"), metadata.pTokenMap)
+    }
+
+    @Test
     fun completeMpvListIsVerifiedAgainstTheGalleryTotal() = runBlocking {
         val calls = mutableListOf<String>()
         val result = fetchSpiderInfo(
@@ -45,7 +54,11 @@ class SpiderInfoTest {
     @Test
     fun trustedMpvCanSkipPreviewAndKeepAvailableTokensWhenPreviewFails() = runBlocking {
         val complete = fetchSpiderInfo(
-            1, "abcdef1234", preferMpv = true, knownPages = 3, knownPreviewPerPage = 40,
+            1,
+            "abcdef1234",
+            preferMpv = true,
+            knownPages = 3,
+            knownPreviewPerPage = 40,
             mpv = { (0..2).map(::token) },
             preview = { error("The MPV result already covers the known page range") },
         )
@@ -53,7 +66,10 @@ class SpiderInfoTest {
         assertEquals(40, complete.info.previewPerPage)
 
         val partial = fetchSpiderInfo(
-            1, "abcdef1234", preferMpv = true, knownPages = 3,
+            1,
+            "abcdef1234",
+            preferMpv = true,
+            knownPages = 3,
             mpv = { listOf(token(0), "-", token(2)) },
             preview = { throw IOException("Offline after the MPV response") },
         )

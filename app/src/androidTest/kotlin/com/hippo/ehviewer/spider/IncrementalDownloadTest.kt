@@ -97,10 +97,12 @@ class IncrementalDownloadTest {
             temporary.resolve(perFilename(5, "png")).writeBytes(files[1])
             // The unusable loose candidate must fall through to the archived candidate.
             looseDir.toFile().resolve(perFilename(3, "png")).writeBytes(byteArrayOf(1, 2))
-            assertTrue(imageCache.edit(getImageKey(loose.gid, 4)) {
-                metadata.toFile().writeText("png")
-                data.toFile().writeBytes(files[3])
-            })
+            assertTrue(
+                imageCache.edit(getImageKey(loose.gid, 4)) {
+                    metadata.toFile().writeText("png")
+                    data.toFile().writeBytes(files[3])
+                },
+            )
             SpiderInfo(loose.gid, loose.token, 6, mutableMapOf(2 to a, 5 to b, 3 to c, 4 to d)).write(looseDir / SpiderQueen.SPIDER_INFO_FILENAME)
             ZipOutputStream(sparse.outputStream()).use { zip ->
                 zip.putNextEntry(ZipEntry(perFilename(4, "png")))
@@ -120,10 +122,12 @@ class IncrementalDownloadTest {
                 val request = IncrementalRequest(target, null, false) {
                     listOf(loose, archive).map { GalleryVersionNode(GalleryVersionRef(it.gid, it.token), pages = it.pages) }
                 }
-                assertTrue(IncrementalDownload.start(request) { gid, token, _, _, _ ->
-                    assertEquals(archive.gid, gid)
-                    SpiderInfoFetch(SpiderInfo(gid, token, 6, mutableMapOf(4 to c)))
-                })
+                assertTrue(
+                    IncrementalDownload.start(request) { gid, token, _, _, _ ->
+                        assertEquals(archive.gid, gid)
+                        SpiderInfoFetch(SpiderInfo(gid, token, 6, mutableMapOf(4 to c)))
+                    },
+                )
                 IncrementalDownload.awaitCompletion()
                 val result = IncrementalDownload.state.value
                 assertEquals(IncrementalPhase.Queued, result?.phase)

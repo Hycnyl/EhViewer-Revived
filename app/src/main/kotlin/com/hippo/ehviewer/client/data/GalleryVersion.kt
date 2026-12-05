@@ -32,6 +32,7 @@ data class GalleryVersionNode(
     val expunged: Boolean? = null,
     val metadataLoaded: Boolean = false,
     val parentVerified: Boolean = metadataLoaded && parent.known,
+    val thumbKey: String? = null,
 )
 
 data class GalleryVersionMetadata(

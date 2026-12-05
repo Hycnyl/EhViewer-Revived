@@ -28,7 +28,11 @@ internal data class IncrementalPage(
 internal data class IndexedDownloadPages(val gid: Long, val pages: List<IncrementalPage>, val archive: Path?) {
     fun needsTokens(info: SpiderInfo?, limit: Int, checkpoint: () -> Unit): Boolean {
         val bound = info?.authoritativePages?.takeIf { it > 0 } ?: limit
-        if (pages.any { it.page.index < bound && info?.pTokenMap?.containsKey(it.page.index) != true }) return true
+        if (pages.any {
+                it.page.index < bound && info?.pTokenMap?.containsKey(it.page.index) != true &&
+                    (it.path == null || hasIncrementalLoosePage(it))
+            }
+        ) return true
         return (0 until bound).any { index ->
             checkpoint()
             info?.pTokenMap?.containsKey(index) != true && hasIncrementalCachedPage(gid, index)
@@ -125,6 +129,7 @@ internal fun withIncrementalArchive(
     archive: Path,
     pending: Map<String, List<Int>>,
     checkpoint: () -> Unit,
+    stillNeeded: (Int) -> Boolean,
     copy: (InputStream, String, RescueFingerprint?, Int) -> Unit,
 ) {
     if (pending.isEmpty()) return
@@ -137,6 +142,7 @@ internal fun withIncrementalArchive(
                 val extension = parseRescuePageName(name)?.extension ?: continue
                 val fingerprint = RescueFingerprint(entry.size, entry.crc).takeIf { pair -> pair.size > 0 && pair.crc >= 0 }
                 for (target in targets) {
+                    if (!stillNeeded(target)) continue
                     localCandidate { it.zip.getInputStream(entry).use { input -> copy(input, extension, fingerprint, target) } }
                 }
             }
@@ -153,15 +159,17 @@ internal fun withIncrementalArchive(
                 while (true) {
                     checkpoint()
                     val entry = zip.nextEntry ?: break
-                    val targets = pending[entry.name]
+                    val targets = pending[entry.name].orEmpty().filter(stillNeeded)
                     val name = parseRescuePageName(entry.name)
-                    if (targets == null || name == null) {
+                    if (targets.isEmpty() || name == null) {
                         while (zip.read(discard) != -1) checkpoint()
                         continue
                     }
                     val page = File.createTempFile("incremental-page-", ".tmp", appCtx.cacheDir)
                     try {
-                        val fingerprint = page.outputStream().use { readRescueBytes(zip, it, name.extension, checkpoint) }
+                        val fingerprint = localCandidate {
+                            page.outputStream().use { readRescueBytes(zip, it, name.extension, checkpoint) }
+                        } ?: continue
                         for (target in targets) {
                             localCandidate { page.inputStream().use { copy(it, name.extension, fingerprint, target) } }
                         }

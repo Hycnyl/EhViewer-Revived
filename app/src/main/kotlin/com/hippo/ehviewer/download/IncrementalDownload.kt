@@ -167,7 +167,6 @@ internal object IncrementalDownload {
         }
 
         val activeSources = local.filter { DownloadManager.getDownloadState(it.ref.gid).isQueuedDownload }.mapTo(mutableSetOf()) { it.ref.gid }
-        if (request.pauseActiveSources) DownloadManager.pauseIncrementalSources(activeSources)
         val sourceNodes = local.filter { request.pauseActiveSources || it.ref.gid !in activeSources }
         val sourceIds = sourceNodes.map { it.ref.gid }
 
@@ -205,6 +204,7 @@ internal object IncrementalDownload {
             if (!output.isDirectory) output.mkdirs()
             check(output.isDirectory) { "Incremental image directory is unavailable" }
 
+            if (request.pauseActiveSources) DownloadManager.pauseIncrementalSources(activeSources)
             val indexed = DownloadManager.withIncrementalSources(sourceIds) { held ->
                 sourceNodes.filter { it.ref.gid in held }.mapNotNull { node -> indexSource(root, node, checkpoint) }
             }

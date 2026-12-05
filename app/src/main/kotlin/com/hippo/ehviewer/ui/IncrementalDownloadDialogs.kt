@@ -73,11 +73,12 @@ internal fun incrementalVersionActions(
         val target = if (node.ref.gid == detail.gid) {
             detail.galleryInfo
         } else {
-            DownloadManager.getDownloadInfo(node.ref.gid)?.galleryInfo ?: BaseGalleryInfo(
+            DownloadManager.getDownloadInfo(node.ref.gid)?.takeIf { it.token == node.ref.token }?.galleryInfo ?: BaseGalleryInfo(
                 gid = node.ref.gid,
                 token = checkNotNull(node.ref.token),
                 title = node.title,
                 titleJpn = node.titleJpn,
+                thumbKey = node.thumbKey,
                 posted = node.posted,
                 uploader = node.uploader,
                 pages = node.pages ?: 0,
@@ -164,10 +165,12 @@ internal fun incrementalVersionActions(
     }
 
     return { node ->
+        val registered = DownloadManager.getDownloadInfo(node.ref.gid)
         val downloadState = DownloadManager.getDownloadState(node.ref.gid)
         when {
             status?.target?.gid == node.ref.gid && status?.active == true -> ({ progress = true })
             status?.active == true || !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
+            registered != null && registered.token != node.ref.token -> null
             local.any { it.gid != node.ref.gid } -> ({ selection = node })
             else -> null
         }

@@ -96,6 +96,7 @@ object GalleryApiParser {
                     uploader = text("uploader")?.unescapeXml(),
                     category = text("category"),
                     parent = parent,
+                    thumbKey = text("thumb")?.let(::getThumbKey),
                     expunged = (row["expunged"] as? JsonPrimitive)?.booleanOrNull,
                     metadataLoaded = true,
                 ),

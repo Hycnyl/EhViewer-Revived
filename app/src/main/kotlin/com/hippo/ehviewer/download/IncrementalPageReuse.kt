@@ -118,7 +118,8 @@ internal fun reuseIncrementalPages(
     for (book in books.sortedBy { it.metadata.gid }) {
         val archive = book.files.archive ?: continue
         val request = archiveRequests[book.metadata.gid] ?: continue
-        withIncrementalArchive(archive, request, checkpoint) { input, extension, fingerprint, targetIndex ->
+        if (request.values.none { targets -> targets.any { it !in copied } }) continue
+        withIncrementalArchive(archive, request, checkpoint, stillNeeded = { it !in copied }) { input, extension, fingerprint, targetIndex ->
             copy(targetIndex, extension, input, fingerprint)
         }
     }
