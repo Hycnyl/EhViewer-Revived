@@ -246,31 +246,37 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         dirname: String,
         release: () -> Unit,
         onCommitted: () -> Unit,
-    ): Boolean = queueRequestMutex.withLock {
-        mutex.withLock {
-            sortMutex.withLock targetCheck@{
-                val directory = root / dirname
-                if (root != downloadLocation || mAllInfoMap[target.gid] !== entry || entry.gid != target.gid ||
-                    entry.token != target.token || entry.dirname != dirname || EhDB.getDownloadDirname(entry.gid) != dirname ||
-                    EhDB.directoryOwnedByAnotherDownload(dirname, entry.gid) || !directory.isDirectory ||
-                    entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH
-                ) {
-                    return@targetCheck false
-                }
-                check(canQueueGallery(entry)) { appCtx.getString(R.string.cached_export_offline_only) }
-                currentCoroutineContext().ensureActive()
-                withContext(NonCancellable) {
-                    enqueueLocked(entry)
-                    release()
-                    onCommitted()
-                    launch {
-                        mutableNotifyFlow.emit(entry)
-                        ensureDownload()
+    ): Boolean {
+        val queued = queueRequestMutex.withLock {
+            mutex.withLock {
+                sortMutex.withLock targetCheck@{
+                    val directory = root / dirname
+                    if (root != downloadLocation || mAllInfoMap[target.gid] !== entry || entry.gid != target.gid ||
+                        entry.token != target.token || entry.dirname != dirname || EhDB.getDownloadDirname(entry.gid) != dirname ||
+                        EhDB.directoryOwnedByAnotherDownload(dirname, entry.gid) || !directory.isDirectory ||
+                        entry.state.isQueuedDownload || entry.state == DownloadInfo.STATE_FINISH
+                    ) {
+                        return@targetCheck false
                     }
+                    check(canQueueGallery(entry)) { appCtx.getString(R.string.cached_export_offline_only) }
+                    currentCoroutineContext().ensureActive()
+                    withContext(NonCancellable) {
+                        enqueueLocked(entry)
+                        release()
+                        onCommitted()
+                    }
+                    true
                 }
-                true
             }
         }
+        if (queued) {
+            // The scheduler obtains the queue mutex itself and belongs to DownloadManager.
+            launch {
+                mutableNotifyFlow.emit(entry)
+                ensureDownload()
+            }
+        }
+        return queued
     }
 
     private fun notifyExportBusy() {

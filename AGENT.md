@@ -104,3 +104,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 定向 JVM 回归通过，确认 1.17.32 至候选的 Room Schema 和实体一致。[定向检查](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47531780586)。已应用 CI 格式化并补验分析阶段冻结的来源与授权，正式构建会与最终设备回归并行运行，发布仍以全部验收成功为准。
 - 正式 APK 源码为 `76549a38e0d0f93ed53fc3638649947aac1343ba`。[构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47532147481) · [JVM 与数据库](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47532154311) · [Android 35](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47532154349) · [缓存回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47532160947)。签名前核对这些运行，签名后用实际 1.17.32 和 1.17.36 universal 包通过带数据覆盖安装，再交由正式发布工作流。
 - 最终候选的 Kotlin、Spotless、JVM 与缓存清理检查均通过。数据库 Schema 和实体与 1.17.32 一致。正式构建正在重新采集 Baseline Profile 和 Startup Profile，Android 35 定向回归正在执行。
+- 入队启动已调整为独立的 DownloadManager 作业，所有队列锁释放后才执行。旧构建与设备运行作为已替代候选处理，最终交接与覆盖升级仍使用同一正式版本。
