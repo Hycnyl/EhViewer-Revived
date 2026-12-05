@@ -105,3 +105,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 回退包的新 Baseline Profile 和 Startup Profile 已生成并通过覆盖检查，五种正式 APK 正在打包。
 - 五种 APK 已完成构建，未签名 Artifact `15945345462` 已固定。[签名与 1.17.36 带数据覆盖验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47549475142) 正在运行，通过后交由正式发布验证。
 - 正式签名 1.17.36 → 1.17.37 带数据覆盖已通过，复查了 SQLite、偏好、持久 SAF 授权、下载文件和缓存。[正式发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47549768190) 正在处理同一批签名产物。
+- 回退版 1.17.37 正式发布，Android 8、13、16 安装和五包公开下载校验通过。正在清理本轮临时发布分支。
