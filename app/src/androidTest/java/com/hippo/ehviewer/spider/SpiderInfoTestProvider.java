@@ -17,6 +17,7 @@ import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** A test-only SAF provider. Its separate APK process has only the Android SDK on its classpath. */
 public final class SpiderInfoTestProvider extends ContentProvider {
@@ -24,6 +25,12 @@ public final class SpiderInfoTestProvider extends ContentProvider {
     private static final String ROOT_ID = "root";
     private static final String URI_EXTRA = "uri";
     private static final String BINARY_TYPE = "application/octet-stream";
+
+    private final AtomicLong queries = new AtomicLong();
+    private final AtomicLong reads = new AtomicLong();
+    private final AtomicLong writes = new AtomicLong();
+    private final AtomicLong creates = new AtomicLong();
+    private final AtomicLong deletes = new AtomicLong();
 
     private volatile boolean interrupted;
     private volatile String pipeDocument;
@@ -61,6 +68,7 @@ public final class SpiderInfoTestProvider extends ContentProvider {
 
     @Override
     public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+        queries.incrementAndGet();
         String[] columns = projection != null ? projection : new String[]{Document.COLUMN_MIME_TYPE, Document.COLUMN_LAST_MODIFIED};
         MatrixCursor cursor = new MatrixCursor(columns);
         File file = resolve(uri);
@@ -93,6 +101,7 @@ public final class SpiderInfoTestProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         File file = resolve(uri);
+        if (mode.indexOf('w') >= 0) writes.incrementAndGet(); else reads.incrementAndGet();
         if (interrupted && file.getName().equals(".ehviewer") && mode.indexOf('w') >= 0) {
             try (FileOutputStream output = new FileOutputStream(file)) {
                 output.write(new byte[]{0, 1});
@@ -130,10 +139,25 @@ public final class SpiderInfoTestProvider extends ContentProvider {
         Bundle response = new Bundle();
         switch (method) {
             case "reset" -> reset();
+            case "resetStats" -> {
+                queries.set(0);
+                reads.set(0);
+                writes.set(0);
+                creates.set(0);
+                deletes.set(0);
+            }
+            case "stats" -> {
+                response.putLong("queries", queries.get());
+                response.putLong("reads", reads.get());
+                response.putLong("writes", writes.get());
+                response.putLong("creates", creates.get());
+                response.putLong("deletes", deletes.get());
+            }
             case "interrupt" -> interrupted = true;
             case "resume" -> interrupted = false;
             case "pipeDocument" -> pipeDocument = arg;
             case "android:createDocument" -> {
+                creates.incrementAndGet();
                 Bundle request = Objects.requireNonNull(extras);
                 Uri parent = Objects.requireNonNull(request.getParcelable(URI_EXTRA));
                 String name = Objects.requireNonNull(request.getString(Document.COLUMN_DISPLAY_NAME));
@@ -150,6 +174,7 @@ public final class SpiderInfoTestProvider extends ContentProvider {
                 response.putParcelable(URI_EXTRA, DocumentsContract.buildDocumentUriUsingTree(parent, id));
             }
             case "android:deleteDocument" -> {
+                deletes.incrementAndGet();
                 Bundle request = Objects.requireNonNull(extras);
                 File file = resolve(Objects.requireNonNull(request.getParcelable(URI_EXTRA)));
                 if (file.equals(root()) || !file.exists()) {
