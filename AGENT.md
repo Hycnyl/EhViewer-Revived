@@ -95,16 +95,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 原生归档、SAF 和交互回归已通过。320 页同机对照与实际强行停止的额外验收并行执行。正式发布以此两项验收通过为条件。正式源码为 `b61b7feffc183ed1506ff4233020390b40e12389`，正在生成新的 Profile 并构建五种 APK。[同机性能及中断验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47680596306) · [定向回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47681003304)。
-- 已提交 Spotless 在验收作业中自动应用的两处格式调整。当前正式构建 SHA 为 `22d2dd0848e7b227cf0757ca4b10365bfe9317a8`，设备验收使用等效应用代码；同机测速与模拟器进程中断验收仍在运行。
-- 首轮同机测量完成旧版，候选仪器测试长时间未结束，已停用该运行。大型样本继续排查，发布保留性能门禁。已启动带超时的同机对照及候选分段定位。[首轮运行](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47680596306) · [重试](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47682498035) · [分段定位](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47682863826)。
-- Android API 35 同一模拟器上，320 页 / 209.1 MiB 原生 CBZ 每版预热后测三轮。应用专属目录复制中位耗时 2.739 → 1.342 秒，SAF 散图 9.927 → 8.728 秒，SAF 查询 5162 → 4202，文件打开读取 968 → 648。旧标记阻拦两种续传的行为已复现，模拟器在验证完暂存文件时强行停止应用，重启后成功保留原页并补齐。正式源码仅含验收等效的格式修正，正在生成 Profile。[同机与强行停止验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47682498035) · [十项设备与交互回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47681003304) · [正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47682597856)。
-- 有分段日志的独立冷启动运行已连续完成三轮 320 页样本，专属目录与 SAF 两路均完成普通下载器跳页和收尾。为定位此前的两次早期停滞，进一步验证清空测试数据后的四次冷启动，遇到停滞时取线程栈。[独立冷启动](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47684236821) · [多次冷启动](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47685077544)。
-- 冷启动探针已确定停在测试夹具异步切换「下载为 CBZ」后的 Flow 等待处。该轮第二个目标尚未登记，也未启动增量任务。将夹具改为直接等待 DataStore 写入完成并核对持久化值，继续冷启动验收。应用发布源码保持不变。[定位日志](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47685077544)。
-- 本次正式构建已重新采集 Baseline Profile 和 Startup Profile，并通过两套阅读器的覆盖检查。当前正在构建五种 APK。冷启动夹具已改用等候持久化写入的版本。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47682597856) · [冷启动验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47685923383)。
-- 修正测量夹具的异步等待后，连续四次重置测试数据并冷启动，两种目标共八轮成功复用 320 页、入队并完成。五种正式 APK 已构建，已固定未签名 Artifact `16003033932` 和 SHA-256，开始签名与正式发布验证。[冷启动验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47685923383) · [签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47686797907)。
-- 原发布证书已核对，五种 APK 全部完成签名和交接。发布作业在校验 Android 8、13、16 安装和 1.17.38 覆盖升级，通过后重新下载并核对公开摘要。[正式签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47686797907) · [发布验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47686880055)。
-- 1.17.39 已正式发布，五种 APK 的 V2/V3、API 26/33/36 安装、API 33 由 1.17.38 覆盖及公开下载 SHA-256 均已通过。现在清理本轮一次性分支、诊断输出和本节内容。[发布](https://github.com/Hycnyl/EhViewer-Revived/releases/tag/v1.17.39) · [发布验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47686880055)。
