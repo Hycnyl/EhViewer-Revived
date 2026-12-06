@@ -1,0 +1,114 @@
+name: Compare 320-page CBZ reuse on one Android device
+
+on:
+  push:
+    branches: [delivery-1.17.39]
+    paths: ['.github/workflows/compare-incremental-1.17.39.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      BASELINE_REF: 00e3544c1e1061848787da0274514699f90d03a7
+      CANDIDATE_REF: e86db97c2d87df9163ef8f7bd278ddfa837bd006
+      PACKAGE_NAME: moe.hycnyl.ehviewer.debug
+      TEST_CLASS: com.hippo.ehviewer.spider.IncrementalIoMeasurement
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ env.CANDIDATE_REF }}
+      - uses: actions/setup-java@v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-37.2 build-tools;37.0.0 cmake;3.31.6 ndk;30.0.16248370'
+      - name: Install native build prerequisites
+        run: |
+          command -v m4 || { sudo apt-get update && sudo apt-get install -y m4; }
+          rustup toolchain install "$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')" --profile minimal --component rust-src,rustfmt,clippy --target aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: app/src/main/rust
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: Build both instrumented versions with identical measurement code
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASELINE_REF" "$GITHUB_SHA"
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$BASELINE_REF"
+          for file in 'app/src/androidTest/kotlin/com/hippo/ehviewer/spider/IncrementalIoMeasurement.kt' 'app/src/androidTest/java/com/hippo/ehviewer/spider/SpiderInfoTestProvider.java'; do
+            cp "$RUNNER_TEMP/baseline/$file" "$file"
+          done
+          git show "$GITHUB_SHA:.github/fixtures/IncrementalForceStopProbe.kt" > 'app/src/androidTest/kotlin/com/hippo/ehviewer/spider/IncrementalForceStopProbe.kt'
+          git show "$GITHUB_SHA:.github/fixtures/run-incremental-comparison.sh" > "$RUNNER_TEMP/run-paired.sh"
+          for pair in "baseline:$RUNNER_TEMP/baseline" "candidate:$GITHUB_WORKSPACE"; do
+            build="${pair%%:*}"
+            dir="${pair#*:}"
+            (cd "$dir" && ./gradlew :app:assembleDefaultDebug :app:assembleDefaultDebugAndroidTest --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace)
+            mkdir -p "$RUNNER_TEMP/apks/$build"
+            python3 - "$dir" "$RUNNER_TEMP/apks/$build" <<'PY'
+          import shutil, sys
+          from pathlib import Path
+          root, result = map(Path, sys.argv[1:])
+          apks = list((root/'app/build/outputs/apk/default/debug').rglob('*.apk'))
+          options = [p for p in apks if 'x86_64' in p.name] or [p for p in apks if 'universal' in p.name] or apks
+          assert len(options) == 1, apks
+          shutil.copyfile(options[0], result/'app.apk')
+          tests = list((root/'app/build/outputs/apk/androidTest').rglob('*.apk'))
+          assert len(tests) == 1, tests
+          shutil.copyfile(tests[0], result/'test.apk')
+          PY
+          done
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure paired runs and reproduce interrupted writes offline
+        uses: ReactiveCircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          profile: pixel_6
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          heap-size: 512M
+          force-avd-creation: true
+          disable-animations: false
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash "$RUNNER_TEMP/run-paired.sh"
+      - name: Summarize matched timing runs
+        run: |
+          python3 - <<'PY'
+          import collections, re, statistics, os
+          from pathlib import Path
+          evidence = Path(os.environ['RUNNER_TEMP'])/'incremental-evidence'
+          data = collections.defaultdict(list)
+          for line in (evidence/'timings.txt').read_text().splitlines():
+              if 'MEASURE build=' not in line: continue
+              row = dict(re.findall(r'(\w+)=(\w+)', line.split('MEASURE ', 1)[1]))
+              data[row['build'], row['target']].append(row)
+              print(line)
+          expected = {(b,t) for b in ('baseline','candidate') for t in ('private','saf')}
+          assert set(data) == expected, list(data)
+          sizes = {int(r['bytes']) for rows in data.values() for r in rows}
+          assert len(sizes) == 1 and min(sizes) > 200 * 1048576, sizes
+          for (build,target),rows in data.items():
+              assert len(rows) == 4, rows
+              measured = [r for r in rows if r['run'] != '0']
+              summary = {k: statistics.median(int(r[k]) for r in measured) for k in ('totalMs','copyMs','query','read','write')}
+              speed = int(rows[0]['bytes'])/1048576 / (summary['copyMs']/1000)
+              print(f'MEDIAN {build} {target} {summary} MiB_per_s={speed:.1f}')
+          print((evidence/'interruptions.txt').read_text())
+          PY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: paired-incremental-measurements
+          path: ${{ runner.temp }}/incremental-evidence/
+          if-no-files-found: warn
+          retention-days: 7
