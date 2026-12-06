@@ -99,4 +99,5 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 ## 本轮临时进度
 
 - 原生归档、SAF 和交互回归已通过。320 页同机对照与实际强行停止的额外验收并行执行。正式发布以此两项验收通过为条件。正式源码为 `b61b7feffc183ed1506ff4233020390b40e12389`，正在生成新的 Profile 并构建五种 APK。[同机性能及中断验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47680596306) · [定向回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47681003304)。
-- 已提交 Spotless 在验收作业中自动应用的两处格式调整。当前正式构建 SHA 为 `22d2dd0848e7b227cf0757ca4b10365bfe9317a8`，设备验收使用等效应用代码；配对测速与实机断电模拟仍在运行。
+- 已提交 Spotless 在验收作业中自动应用的两处格式调整。当前正式构建 SHA 为 `22d2dd0848e7b227cf0757ca4b10365bfe9317a8`，设备验收使用等效应用代码；同机测速与模拟器进程中断验收仍在运行。
+- 首轮同机测量完成旧版，候选仪器测试长时间未结束，已停用该运行。大型样本继续排查，发布保留性能门禁。已启动带超时的同机对照及候选分段定位。[首轮运行](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47680596306) · [重试](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47682498035) · [分段定位](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47682863826)。
