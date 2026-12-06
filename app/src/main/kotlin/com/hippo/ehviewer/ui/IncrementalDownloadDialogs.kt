@@ -175,8 +175,7 @@ internal fun incrementalVersionActions(
     }
 }
 
-internal fun canAttemptIncrementalDownload(ref: GalleryVersionRef, registeredToken: String?, state: Int): Boolean =
-    ref.canRequest && (registeredToken == null || registeredToken == ref.token) && state != DownloadInfo.STATE_FINISH && !state.isQueuedDownload
+internal fun canAttemptIncrementalDownload(ref: GalleryVersionRef, registeredToken: String?, state: Int): Boolean = ref.canRequest && (registeredToken == null || registeredToken == ref.token) && state != DownloadInfo.STATE_FINISH && !state.isQueuedDownload
 
 internal suspend fun startNormalVersionDownload(context: Context, labelDialog: DialogState, target: BaseGalleryInfo) {
     if (DownloadManager.containDownloadInfo(target.gid)) {

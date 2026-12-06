@@ -139,8 +139,10 @@ internal fun commitLocalPage(
         }.use { output -> readRescueBytes(source, output, extension, checkpoint) }
         check(archiveFingerprint == null || archiveFingerprint == expected) { "Archive entry verification failed" }
         val verifyStaging = !downloadPage || destination.isAbsolute || interrupted != null
-        if (verifyStaging) destinationOperation {
-            check(temporary.withRescueInput { readRescueBytes(it, checkpoint = checkpoint) } == expected) { "Staging verification failed" }
+        if (verifyStaging) {
+            destinationOperation {
+                check(temporary.withRescueInput { readRescueBytes(it, checkpoint = checkpoint) } == expected) { "Staging verification failed" }
+            }
         }
         beforePublish()
         return destinationOperation {
