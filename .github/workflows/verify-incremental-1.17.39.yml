@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          ref: e86db97c2d87df9163ef8f7bd278ddfa837bd006
+          ref: ec0a11f338c595fcf70ffb8faa2b7bac48c97008
       - uses: actions/setup-java@v6.1.0
         with:
           distribution: temurin
@@ -38,8 +38,6 @@ jobs:
           git -c core.quotePath=false diff --no-color -- '*.kt' '*.kts'
           echo 'END_KOTLIN_FORMAT_PATCH'
           ./gradlew :app:compileDefaultDebugAndroidTestKotlin --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process
-      - name: Check incremental entry and progress controls
-        run: ./gradlew :app:testDefaultDebugUnitTest --tests '*GalleryDialogUiTest.versionOffersIncrementalDownloadBeforeAnySourceHasBeenFound' --tests '*GalleryDialogUiTest.backgroundActionClosesProgressAndReopeningStillOffersCancellation' --tests '*IncrementalReuseTest' --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -62,13 +60,16 @@ jobs:
             adb shell svc wifi disable
             adb shell svc data disable
             ./gradlew :app:connectedDefaultDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceOnDisk,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceThroughSafPipe,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats,com.hippo.ehviewer.spider.IncrementalDownloadTest#copiesToSafAndPreservesCommittedDataOnCancellation,com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesAnInterruptedSafPreparationAndKeepsCommittedPages,com.hippo.ehviewer.spider.IncrementalDownloadTest#theOrdinaryDownloaderCanReplaceARecognizedInterruptedPage,com.hippo.ehviewer.spider.IncrementalDownloadTest#physicalPublicationProtectsAFileThatAppearsAfterStaging,com.hippo.ehviewer.spider.DownloadProtectionTest#archiveWriterMeasuresEntriesAndCompleteZipThroughPipe,com.hippo.ehviewer.spider.DownloadProtectionTest#safWriteReadsTheBackupAfterTheProviderInterruptsReplacementAndRollback,com.hippo.ehviewer.spider.DownloadProtectionTest#interruptedDownloadKeepsOnlyVerifiedSourcesEligibleForCleanup --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - name: Check incremental entry and progress controls
+        run: ./gradlew :app:testDefaultDebugUnitTest --tests '*GalleryDialogUiTest.versionOffersIncrementalDownloadBeforeAnySourceHasBeenFound' --tests '*GalleryDialogUiTest.backgroundActionClosesProgressAndReopeningStillOffersCancellation' --tests '*IncrementalReuseTest' --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - name: Show device assertions on failure
         if: failure()
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
-          for report in Path('app/build/outputs/androidTest-results').rglob('*.xml'):
+          reports = list(Path('app/build/outputs/androidTest-results').rglob('*.xml')) + list(Path('app/build/test-results/testDefaultDebugUnitTest').rglob('*.xml'))
+          for report in reports:
               for case in ET.parse(report).iter('testcase'):
                   for failure in list(case.findall('failure')) + list(case.findall('error')):
                       print(case.get('name'), failure.get('message', ''), (failure.text or '')[:4000])
