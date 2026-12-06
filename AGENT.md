@@ -103,3 +103,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 正式源码的 Release Kotlin、AAR 依赖元数据和 Spotless 已通过，正在重新采集两套阅读器的 Baseline Profile 和 Startup Profile。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47614540704)。现有缓存清理回归已通过 [Actions](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47614555008)。
 - 已重新生成正式版 Baseline Profile 和 Startup Profile，两个离线阅读器的覆盖校验通过。正在完成五种 APK 的构建与来源校验，完成后使用既有证书签名。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47614540704)。
 - 五种正式 APK 已构建，已锁定未签名 Artifact `15974625235` 和摘要，正在使用既有证书签名与交接正式验证。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47617844377)。
+- 既有发布证书已通过身份核验，五个 APK 已完成签名并交接。正式发布验收正在验证签名、Android 8/13/16 安装、1.17.37 覆盖升级以及公开下载摘要。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47617844377) · [发布验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47617901888)。
