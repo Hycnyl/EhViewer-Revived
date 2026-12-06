@@ -76,6 +76,7 @@ class SpiderDen(val info: GalleryInfo) {
     private val archiveName = "$gid.cbz"
 
     private val lock = ReentrantReadWriteLock()
+    private val pageCopyLock = ReentrantReadWriteLock()
 
     // Search in both directories to maintain compatibility
     private val fileCache by lazy {
@@ -101,17 +102,24 @@ class SpiderDen(val info: GalleryInfo) {
         private set
 
     suspend fun setMode(value: Int) {
-        // Latch the preference at the start of a download, not halfway through one.
-        if (value == SpiderQueen.MODE_DOWNLOAD) saveAsCbz = Settings.saveAsCbz.value
-        mode = value
-        if (mode == SpiderQueen.MODE_DOWNLOAD) {
+        if (value == SpiderQueen.MODE_DOWNLOAD) {
+            // Latch the preference at the start of a download.
+            saveAsCbz = Settings.saveAsCbz.value
             if (downloadDir?.isDirectory != true) {
                 downloadDir = getGalleryDownloadDir(info).apply { mkdirs() }
             }
             if (saveAsCbz && tempDownloadDir?.isDirectory != true) {
                 tempDownloadDir = info.tempDownloadDir!!.apply { mkdirs() }
             }
+            val context = currentCoroutineContext()
+            pageCopyLock.write {
+                val restored = listOfNotNull(downloadDir, tempDownloadDir).distinct().flatMap {
+                    recoverDownloadPageCopies(it, context::ensureActive)
+                }
+                if (restored.isNotEmpty()) lock.write { restored.forEach { fileCache[it] = it } }
+            }
         }
+        mode = value
     }
 
     private fun containInCache(index: Int): Boolean {
@@ -139,13 +147,10 @@ class SpiderDen(val info: GalleryInfo) {
         if (existing != null) {
             val destination = target / existing.name
             val copied = runSuspendCatching {
-                if (destination.exists()) {
-                    check((target / rescueMarkerName(destination.name)).exists().not() && isReadablePage(destination))
-                } else {
-                    copyLocalPageSafely(existing, destination)
+                publishLocalDownloadPage(existing, destination).also { saved ->
+                    if (saved) lock.write { fileCache[destination] = destination }
                 }
-                lock.write { fileCache[destination] = destination }
-            }.onFailure { logcat(it) }.isSuccess
+            }.onFailure { logcat(it) }.getOrDefault(false)
             if (copied) return true
         }
         return copyFromCacheToDownloadDir(index)
@@ -160,15 +165,17 @@ class SpiderDen(val info: GalleryInfo) {
             sCache.read(key) {
                 val extension = metadata.toFile().readText()
                 val file = dir.findDownloadFileForIndex(index, extension)
-                if (file.exists()) {
-                    check((dir / rescueMarkerName(file.name)).exists().not() && isReadablePage(file))
-                } else {
-                    copyLocalPageSafely(data, file)
-                }
-            } != null
+                publishLocalDownloadPage(data, file)
+            } == true
         }.onFailure {
             logcat(it)
         }.getOrDefault(false)
+    }
+
+    private fun publishLocalDownloadPage(source: Path, destination: Path, checkpoint: () -> Unit = {}): Boolean = pageCopyLock.read {
+        val marker = destination.parent!! / rescueMarkerName(destination.name)
+        if (destination.exists() && !marker.exists()) return@read isReadablePage(destination)
+        source.withRescueInput { commitLocalPage(it, destination, checkpoint = checkpoint, downloadPage = true) }
     }
 
     internal fun hasLocalReadingPage(index: Int) = containInCache(index) || containInDownloadDir(index)
@@ -224,18 +231,24 @@ class SpiderDen(val info: GalleryInfo) {
         { resp -> check(saveFromHttpResponse(index, resp)) },
     )
 
-    private suspend inline fun saveResponseMeta(
+    internal suspend fun saveResponseMeta(
         index: Int,
         ext: String,
-        crossinline fops: suspend (Path) -> Unit,
+        fops: suspend (Path) -> Unit,
     ): Boolean {
         imageDir?.run {
             val tempFile = findDownloadFileForIndex(index, "$ext$TEMP_SUFFIX")
             fops(tempFile)
             val file = resolve(tempFile.name.removeSuffix(TEMP_SUFFIX))
-            file.delete()
-            lock.write { fileCache.remove(file) }
-            tempFile moveTo file
+            if ((this / rescueMarkerName(file.name)).exists()) {
+                val context = currentCoroutineContext()
+                check(publishLocalDownloadPage(tempFile, file, context::ensureActive)) { "Cannot recover incomplete download page: $file" }
+                tempFile.delete()
+            } else {
+                file.delete()
+                lock.write { fileCache.remove(file) }
+                tempFile moveTo file
+            }
             lock.write {
                 fileCache.remove(tempFile)
                 fileCache[file] = file

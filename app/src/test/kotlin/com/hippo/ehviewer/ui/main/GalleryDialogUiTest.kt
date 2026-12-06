@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
@@ -31,14 +32,21 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.ehviewer.core.database.model.DownloadInfo
+import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.parser.Limits
+import com.hippo.ehviewer.download.IncrementalPhase
+import com.hippo.ehviewer.download.IncrementalStatus
 import com.hippo.ehviewer.ui.GalleryVersionTimelineNode
+import com.hippo.ehviewer.ui.IncrementalProgressDialog
+import com.hippo.ehviewer.ui.canAttemptIncrementalDownload
 import com.hippo.ehviewer.ui.rememberGalleryVersionColumnWidth
 import com.hippo.ehviewer.ui.screen.SearchExpressionEditor
 import com.materialkolor.hct.Hct
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -114,6 +122,69 @@ class GalleryDialogUiTest {
         compose.onNodeWithText("Image Quota Usage Tip").assertDoesNotExist()
         icon.assertDoesNotExist()
         compose.onNodeWithText("Quota figures").assertExists()
+    }
+
+    @Test
+    fun versionOffersIncrementalDownloadBeforeAnySourceHasBeenFound() {
+        val ref = GalleryVersionRef(1234L, "abcdef1234")
+        assertTrue(canAttemptIncrementalDownload(ref, null, DownloadInfo.STATE_NONE))
+        assertTrue(canAttemptIncrementalDownload(ref, ref.token, DownloadInfo.STATE_FAILED))
+        assertFalse(canAttemptIncrementalDownload(ref, "different", DownloadInfo.STATE_NONE))
+        assertFalse(canAttemptIncrementalDownload(GalleryVersionRef(1234L, null), null, DownloadInfo.STATE_NONE))
+        for (state in listOf(DownloadInfo.STATE_WAIT, DownloadInfo.STATE_DOWNLOAD, DownloadInfo.STATE_FINISH)) {
+            assertFalse(canAttemptIncrementalDownload(ref, ref.token, state))
+        }
+        var attempts = 0
+        compose.setContent {
+            MaterialTheme {
+                GalleryVersionTimelineNode(
+                    node = GalleryVersionNode(ref, title = "Version"),
+                    roles = emptyList(),
+                    columnWidth = rememberGalleryVersionColumnWidth(null),
+                    first = true,
+                    last = true,
+                    solidBefore = false,
+                    solidAfter = false,
+                    onNavigate = {},
+                    onCopy = {},
+                    onIncremental = if (canAttemptIncrementalDownload(ref, null, DownloadInfo.STATE_NONE)) ({ attempts++ }) else null,
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Incremental download").performClick()
+        compose.runOnIdle { assertEquals(1, attempts) }
+    }
+
+    @Test
+    fun backgroundActionClosesProgressAndReopeningStillOffersCancellation() {
+        val gallery = BaseGalleryInfo(1234L, "abcdef1234", title = "Preparing")
+        var cancellations = 0
+        compose.setContent {
+            MaterialTheme {
+                var shown by remember { mutableStateOf(true) }
+                var phase by remember { mutableStateOf(IncrementalPhase.Copying) }
+                TextButton(onClick = { shown = true }) { Text("Reopen progress") }
+                if (shown) {
+                    IncrementalProgressDialog(
+                        IncrementalStatus(gallery, phase = phase, reused = 2, planned = 5),
+                        dismiss = { shown = false },
+                        cancel = {
+                            cancellations++
+                            phase = IncrementalPhase.Cancelled
+                        },
+                        normalDownload = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Run in background").performClick()
+        compose.onNodeWithText("Run in background").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, cancellations) }
+        compose.onNodeWithText("Reopen progress").performClick()
+        compose.onNodeWithText("Reusing images 2/5").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Preparation cancelled. 2 copied images were kept.").assertExists()
+        compose.runOnIdle { assertEquals(1, cancellations) }
     }
 
     @Test

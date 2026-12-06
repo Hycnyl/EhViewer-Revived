@@ -183,10 +183,14 @@ internal object IncrementalDownload {
             val validateTarget = {
                 checkpoint()
                 if (root != downloadLocation || DownloadManager.getDownloadInfo(target.gid) !== entry ||
-                    entry.dirname != name || !directory.isDirectory
+                    entry.dirname != name
                 ) {
                     throw IncrementalDestinationChanged()
                 }
+            }
+            fun validateDirectory() {
+                validateTarget()
+                if (!directory.isDirectory) throw IncrementalDestinationChanged()
             }
             val targetLocal = readIncrementalMetadata(target.gid, target.token, directory)
             val knownPages = targetLocal.merged?.authoritativePages?.takeIf { it > 0 } ?: target.pages
@@ -197,7 +201,7 @@ internal object IncrementalDownload {
             }
             val targetMeta = mergeIncrementalMetadata(target.gid, target.token, knownPages, targetLocal, targetRemote)
             if (targetMeta == null || targetMeta.authoritativePages == 0) return@withCachedPageExport
-            validateTarget()
+            validateDirectory()
             targetLocal.save(targetMeta, checkpoint = validateTarget, requireSidecar = true)
             DownloadManager.noteIncrementalTargetPages(entry, targetMeta.authoritativePages)
             if (!(directory / COMIC_INFO_FILE).exists()) SpiderDen(entry, directory).writeComicInfo(fetchMetadata = false)
@@ -228,10 +232,13 @@ internal object IncrementalDownload {
                     if (fetched != null) snapshot.save(metadata, checkpoint = validateTarget)
                     IncrementalBook(metadata, source.files)
                 }
+                validateDirectory()
                 mutableState.update { it?.copy(phase = IncrementalPhase.Copying, sourceCount = books.size, remaining = targetMeta.authoritativePages) }
-                reuseIncrementalPages(targetMeta, directory, temporary, output, books, checkpoint, validateTarget) { reused, planned ->
+                val reusedPages = reuseIncrementalPages(targetMeta, directory, temporary, output, books, checkpoint, validateTarget) { reused, planned ->
                     mutableState.update { it?.copy(reused = reused, planned = planned) }
                 }
+                validateDirectory()
+                reusedPages
             }
         }
 

@@ -26,6 +26,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <stdint.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <linux/fs.h>
+#include <sys/syscall.h>
 
 #include <jni.h>
 #include <android/log.h>
@@ -607,7 +611,7 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_readIncrementalZipEntry(JNIEnv *env, jclas
                                                            jbyteArray buffer, jint offset, jint length) {
     EH_UNUSED(clazz);
     struct archive *arc = (struct archive *)(intptr_t)handle;
-    jbyte chunk[32 * 1024];
+    jbyte chunk[64 * 1024];
     size_t capacity = (size_t)length < sizeof(chunk) ? (size_t)length : sizeof(chunk);
     la_ssize_t count = archive_read_data(arc, chunk, capacity);
     if (count < 0) {
@@ -624,4 +628,26 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_closeIncrementalZip(JNIEnv *env, jclass cl
     EH_UNUSED(env);
     EH_UNUSED(clazz);
     archive_read_free((struct archive *)(intptr_t)handle);
+}
+
+static int copy_incremental_path(JNIEnv *env, jbyteArray source, char *path) {
+    jsize length = (*env)->GetArrayLength(env, source);
+    if (length >= PATH_MAX) return ENAMETOOLONG;
+    (*env)->GetByteArrayRegion(env, source, 0, length, (jbyte *)path);
+    if ((*env)->ExceptionCheck(env)) return EINVAL;
+    path[length] = '\0';
+    return 0;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_hippo_ehviewer_jni_ArchiveKt_renameIncrementalPageNoReplace(JNIEnv *env, jclass clazz,
+                                                                 jbyteArray from, jbyteArray to) {
+    EH_UNUSED(clazz);
+    char source[PATH_MAX];
+    char destination[PATH_MAX];
+    int error = copy_incremental_path(env, from, source);
+    if (error) return error;
+    error = copy_incremental_path(env, to, destination);
+    if (error) return error;
+    return syscall(__NR_renameat2, AT_FDCWD, source, AT_FDCWD, destination, RENAME_NOREPLACE) == 0 ? 0 : errno;
 }

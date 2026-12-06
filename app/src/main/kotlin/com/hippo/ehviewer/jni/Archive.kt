@@ -19,3 +19,6 @@ internal external fun openIncrementalZip(fd: Int): Long
 internal external fun nextIncrementalZipEntry(handle: Long): String?
 internal external fun readIncrementalZipEntry(handle: Long, buffer: ByteArray, offset: Int, length: Int): Int
 internal external fun closeIncrementalZip(handle: Long)
+
+// Returns zero on success or an errno. Paths are ordinary UTF-8 filesystem bytes.
+internal external fun renameIncrementalPageNoReplace(from: ByteArray, to: ByteArray): Int

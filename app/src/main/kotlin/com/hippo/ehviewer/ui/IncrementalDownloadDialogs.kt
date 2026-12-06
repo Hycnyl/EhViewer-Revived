@@ -169,12 +169,14 @@ internal fun incrementalVersionActions(
         val downloadState = DownloadManager.getDownloadState(node.ref.gid)
         when {
             status?.target?.gid == node.ref.gid && status?.active == true -> ({ progress = true })
-            !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
-            registered != null && registered.token != node.ref.token -> null
-            else -> ({ selection = node })
+            canAttemptIncrementalDownload(node.ref, registered?.token, downloadState) -> ({ selection = node })
+            else -> null
         }
     }
 }
+
+internal fun canAttemptIncrementalDownload(ref: GalleryVersionRef, registeredToken: String?, state: Int): Boolean =
+    ref.canRequest && (registeredToken == null || registeredToken == ref.token) && state != DownloadInfo.STATE_FINISH && !state.isQueuedDownload
 
 internal suspend fun startNormalVersionDownload(context: Context, labelDialog: DialogState, target: BaseGalleryInfo) {
     if (DownloadManager.containDownloadInfo(target.gid)) {
@@ -186,7 +188,12 @@ internal suspend fun startNormalVersionDownload(context: Context, labelDialog: D
 }
 
 @Composable
-internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () -> Unit, normalDownload: () -> Unit) {
+internal fun IncrementalProgressDialog(
+    status: IncrementalStatus,
+    dismiss: () -> Unit,
+    cancel: () -> Unit = IncrementalDownload::cancel,
+    normalDownload: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(stringResource(R.string.incremental_download)) },
@@ -226,7 +233,7 @@ internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () ->
         },
         confirmButton = {
             when {
-                status.active -> TextButton(onClick = IncrementalDownload::cancel) { Text(stringResource(android.R.string.cancel)) }
+                status.active -> TextButton(onClick = cancel) { Text(stringResource(android.R.string.cancel)) }
                 status.phase == IncrementalPhase.NoMatch -> TextButton(onClick = normalDownload) { Text(stringResource(R.string.incremental_normal)) }
                 else -> TextButton(onClick = dismiss) { Text(stringResource(android.R.string.ok)) }
             }

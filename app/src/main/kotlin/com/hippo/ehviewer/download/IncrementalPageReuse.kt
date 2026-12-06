@@ -16,6 +16,7 @@ import com.hippo.ehviewer.spider.hasIncrementalLoosePage
 import com.hippo.ehviewer.spider.indexDownloadPages
 import com.hippo.ehviewer.spider.localCandidate
 import com.hippo.ehviewer.spider.perFilename
+import com.hippo.ehviewer.spider.recoverDownloadPageCopies
 import com.hippo.ehviewer.spider.rescueMarkerName
 import com.hippo.ehviewer.spider.withIncrementalArchive
 import com.hippo.ehviewer.spider.withIncrementalCachedPage
@@ -66,6 +67,7 @@ internal fun reuseIncrementalPages(
     validateTarget: () -> Unit,
     progress: (Int, Int) -> Unit,
 ): IncrementalCopyResult {
+    for (dir in listOfNotNull(directory, temporary).distinct()) recoverDownloadPageCopies(dir, checkpoint)
     val targetFiles = indexDownloadPages(target.gid, directory, temporary, null, checkpoint)
     val existing = targetFiles.pages.asSequence().filter { it.page.index in 0 until target.authoritativePages && hasIncrementalLoosePage(it) }
         .mapTo(mutableSetOf()) { it.page.index }
@@ -88,10 +90,10 @@ internal fun reuseIncrementalPages(
         if (index in copied) return
         checkpoint()
         val destination = output / perFilename(index, extension)
-        if (destination.exists() || (output / rescueMarkerName(destination.name)).exists()) return
-        commitLocalPage(input, destination, extension, fingerprint, checkpoint, beforePublish = validateTarget)
-        copied += index
-        progress(copied.size, planned)
+        if (commitLocalPage(input, destination, extension, fingerprint, checkpoint, beforePublish = validateTarget, downloadPage = true)) {
+            copied += index
+            progress(copied.size, planned)
+        }
     }
 
     for ((token, pool) in candidates) {

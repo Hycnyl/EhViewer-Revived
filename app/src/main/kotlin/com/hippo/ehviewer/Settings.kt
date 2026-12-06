@@ -2,6 +2,7 @@
 
 package com.hippo.ehviewer
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisallowComposableCalls
 import androidx.compose.runtime.MutableState
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
 
 @Stable
 @Composable
@@ -144,11 +146,32 @@ object Settings : DataStorePreferences(null) {
     val avatar = stringOrNullPref("avatar")
     val recentDownloadLabel = stringOrNullPref("recent_download_label")
 
-    var downloadScheme by stringOrNullPref("image_scheme")
-    var downloadAuthority by stringOrNullPref("image_authority")
-    var downloadPath by stringOrNullPref("image_path")
-    var downloadQuery by stringOrNullPref("image_query")
-    var downloadFragment by stringOrNullPref("image_fragment")
+    private val downloadScheme = stringOrNullPref("image_scheme")
+    private val downloadAuthority = stringOrNullPref("image_authority")
+    private val downloadPath = stringOrNullPref("image_path")
+    private val downloadQuery = stringOrNullPref("image_query")
+    private val downloadFragment = stringOrNullPref("image_fragment")
+
+    internal var downloadDirectoryUri: Uri?
+        get() = runBlocking {
+            val settings = snapshot()
+            val scheme = settings[downloadScheme] ?: return@runBlocking null
+            Uri.Builder()
+                .scheme(scheme)
+                .encodedAuthority(settings[downloadAuthority])
+                .encodedPath(settings[downloadPath])
+                .encodedQuery(settings[downloadQuery])
+                .encodedFragment(settings[downloadFragment])
+                .build()
+        }
+        set(value) = edit { settings ->
+            settings[downloadScheme] = value?.scheme
+            settings[downloadAuthority] = value?.encodedAuthority
+            settings[downloadPath] = value?.encodedPath
+            settings[downloadQuery] = value?.encodedQuery
+            settings[downloadFragment] = value?.encodedFragment
+        }
+
     var archivePasswds by stringSetPref("archive_passwds")
     var appLinkVerifyTip by boolPref("app_link_verify_tip", false)
     var hasDefaultDownloadLabel by boolPref("has_default_download_label", false)

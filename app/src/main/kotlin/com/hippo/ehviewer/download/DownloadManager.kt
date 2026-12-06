@@ -15,7 +15,6 @@
  */
 package com.hippo.ehviewer.download
 
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.SparseLongArray
@@ -48,7 +47,6 @@ import com.ehviewer.core.files.toUri
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.ehviewer.core.model.GalleryInfo
-import com.ehviewer.core.preferences.edit
 import com.ehviewer.core.util.logcat
 import com.ehviewer.core.util.mapNotNull
 import com.hippo.ehviewer.EhDB
@@ -1098,27 +1096,9 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 }
 
 var downloadLocation: Path
-    get() = with(Settings) {
-        if (downloadScheme != null) {
-            Uri.Builder().apply {
-                scheme(downloadScheme)
-                encodedAuthority(downloadAuthority)
-                encodedPath(downloadPath)
-                encodedQuery(downloadQuery)
-                encodedFragment(downloadFragment)
-            }.build().toOkioPath()
-        } else {
-            AppConfig.defaultDownloadDir?.toOkioPath() ?: "".toPath()
-        }
-    }
-    set(value) = with(value.toUri()) {
-        Settings.edit {
-            downloadScheme = scheme
-            downloadAuthority = encodedAuthority
-            downloadPath = encodedPath
-            downloadQuery = encodedQuery
-            downloadFragment = encodedFragment
-        }
+    get() = Settings.downloadDirectoryUri?.toOkioPath() ?: AppConfig.defaultDownloadDir?.toOkioPath() ?: "".toPath()
+    set(value) {
+        Settings.downloadDirectoryUri = value.toUri()
     }
 
 val DownloadInfo.downloadDir get() = dirname?.let { downloadLocation / it }

@@ -12,6 +12,7 @@ import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.openFileDescriptor
 import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.files.toUri
+import com.ehviewer.core.files.write
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.EhApplication.Companion.imageCache
 import com.hippo.ehviewer.Settings
@@ -28,6 +29,7 @@ import com.hippo.ehviewer.download.tempDownloadDir
 import com.hippo.ehviewer.jni.archiveFdBatch
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -338,6 +340,138 @@ class IncrementalDownloadTest {
     }
 
     @Test
+    fun retriesAnInterruptedSafPreparationAndKeepsCommittedPages() = runBlocking(Dispatchers.IO) {
+        val previousRoot = downloadLocation
+        val previousFormat = Settings.saveAsCbz.value
+        val resolver = appCtx.contentResolver
+        val authority = Uri.parse("content://${SpiderInfoTestProvider.AUTHORITY}")
+        val tree = DocumentsContract.buildTreeDocumentUri(SpiderInfoTestProvider.AUTHORITY, "root")
+        val root = DocumentsContract.buildDocumentUriUsingTree(tree, "root").toOkioPath()
+        val source = gallery("Native archive", 5)
+        val target = gallery("Interrupted target", 5)
+        val archived = List(5) { png(it + 1) }
+        val preserved = png(97)
+        val tokens = (0 until target.pages).associateWith { "%010x".format(it + 1) }.toMutableMap()
+        resolver.call(authority, "reset", null, null)
+        selectDownloadRoot(root)
+        try {
+            Settings.saveAsCbz.value = false
+            Settings.saveAsCbz.valueFlow().first { !it }
+            val sourceDir = register(source)
+            val archive = sourceDir / "${source.gid}.cbz"
+            writeNativeCbz(archive, *archived.mapIndexed { page, bytes -> perFilename(page, "png") to bytes }.toTypedArray())
+            SpiderInfo(source.gid, source.token, source.pages, tokens.toMutableMap()).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            val originalArchive = archive.withRescueInput { it.readBytes() }
+            resolver.call(authority, "pipeDocument", DocumentsContract.getDocumentId(archive.toUri()), null)
+            val dir = register(target)
+            fun page(index: Int) = dir / perFilename(index, "png")
+            fun marker(index: Int) = dir / rescueMarkerName(page(index).name)
+            fun stage(index: Int) = dir / ".${page(index).name}.${UUID.randomUUID()}.tmp"
+            fun journal(index: Int, bytes: ByteArray, temporary: Path) {
+                val fingerprint = bytes.inputStream().use { readRescueBytes(it) }
+                marker(index).write { write("1\n${page(index).name}\n${fingerprint.size}\n${fingerprint.crc}\n${temporary.name}".encodeToByteArray()) }
+            }
+            page(0).write { write(preserved) }
+            page(1).write { write(byteArrayOf(1, 2)) }
+            marker(1).write { write(page(1).name.encodeToByteArray()) }
+            val orphan = stage(2)
+            orphan.write { write(byteArrayOf(1)) }
+            marker(2).write {}
+            page(3).write { write(preserved) }
+            journal(3, preserved, stage(3))
+            val verifiedStage = stage(4)
+            verifiedStage.write { write(preserved) }
+            page(4).write { write(byteArrayOf(1)) }
+            journal(4, preserved, verifiedStage)
+            assertTrue(SpiderInfo(target.gid, target.token, target.pages, tokens.toMutableMap()).saveToCache())
+            val request = IncrementalRequest(target, null, false) {
+                listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token), pages = source.pages))
+            }
+            assertTrue(IncrementalDownload.start(request) { _, _, _, _, _ -> error("Unexpected metadata fetch") })
+            IncrementalDownload.awaitCompletion()
+            val result = checkNotNull(IncrementalDownload.state.value)
+            assertEquals(IncrementalPhase.Queued, result.phase)
+            assertEquals(2, result.reused)
+            assertEquals(0, result.remaining)
+            withTimeout(25_000) {
+                while (DownloadManager.getDownloadState(target.gid) != DownloadInfo.STATE_FINISH) delay(100)
+            }
+            SpiderQueen.awaitRetired(target.gid)
+            val expected = listOf(preserved, archived[1], archived[2], preserved, preserved)
+            expected.forEachIndexed { index, bytes ->
+                assertArrayEquals(bytes, page(index).withRescueInput { it.readBytes() })
+                assertFalse(marker(index).exists())
+            }
+            assertFalse(orphan.exists())
+            assertFalse(verifiedStage.exists())
+            assertArrayEquals(originalArchive, archive.withRescueInput { it.readBytes() })
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            for (item in listOf(source, target)) DownloadManager.deleteDownload(item.gid, deleteFiles = true)
+            selectDownloadRoot(previousRoot)
+            Settings.saveAsCbz.value = previousFormat
+            resolver.call(authority, "reset", null, null)
+        }
+    }
+
+    @Test
+    fun theOrdinaryDownloaderCanReplaceARecognizedInterruptedPage() = runBlocking(Dispatchers.IO) {
+        val previousFormat = Settings.saveAsCbz.value
+        val book = gallery("Ordinary retry", 3)
+        val directory = register(book)
+        val bytes = png(55)
+        val retained = png(80)
+        val page = directory / perFilename(1, "png")
+        val marker = directory / rescueMarkerName(page.name)
+        val unknownPage = directory / perFilename(2, "png")
+        val unknownMarker = directory / rescueMarkerName(unknownPage.name)
+        try {
+            Settings.saveAsCbz.value = false
+            Settings.saveAsCbz.valueFlow().first { !it }
+            (directory / perFilename(0, "png")).write { write(retained) }
+            page.write { write(byteArrayOf(1, 2)) }
+            marker.write { write(page.name.encodeToByteArray()) }
+            unknownPage.write { write(retained) }
+            unknownMarker.write { write("An unrelated file".encodeToByteArray()) }
+            val den = SpiderDen(book, directory)
+            den.setMode(SpiderQueen.MODE_DOWNLOAD)
+            assertTrue(0 in den)
+            assertFalse(1 in den)
+            assertTrue(den.saveResponseMeta(1, "png") { it.write { write(bytes) } })
+            assertTrue(1 in den)
+            assertArrayEquals(bytes, page.withRescueInput { it.readBytes() })
+            assertFalse(marker.exists())
+            assertArrayEquals(retained, (directory / perFilename(0, "png")).withRescueInput { it.readBytes() })
+            assertArrayEquals(retained, unknownPage.withRescueInput { it.readBytes() })
+            assertTrue(unknownMarker.exists())
+        } finally {
+            Settings.saveAsCbz.value = previousFormat
+            DownloadManager.deleteDownload(book.gid, deleteFiles = true)
+        }
+    }
+
+    @Test
+    fun physicalPublicationProtectsAFileThatAppearsAfterStaging() {
+        val parent = checkNotNull(appCtx.getExternalFilesDir(null)).resolve("publish-race-${System.nanoTime()}").apply { check(mkdirs()) }
+        val page = parent.resolve(perFilename(0, "png")).toOkioPath()
+        val original = png(11)
+        val incoming = png(12)
+        try {
+            val published = runCatching {
+                incoming.inputStream().use {
+                    commitLocalPage(it, page, "png", checkpoint = {}, beforePublish = { page.toFile().writeBytes(original) }, downloadPage = true)
+                }
+            }.getOrDefault(false)
+            assertFalse(published)
+            assertArrayEquals(original, page.toFile().readBytes())
+            assertEquals(listOf(page.name), checkNotNull(parent.list()).toList())
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
     fun copiesToSafAndPreservesCommittedDataOnCancellation() {
         val tree = DocumentsContract.buildTreeDocumentUri(SpiderInfoTestProvider.AUTHORITY, "root")
         val root = DocumentsContract.buildDocumentUriUsingTree(tree, "root").toOkioPath()
@@ -348,10 +482,10 @@ class IncrementalDownloadTest {
         val bytes = png(55)
         resolver.call(authority, "reset", null, null)
         try {
-            bytes.inputStream().use { commitLocalPage(it, first, "png", checkpoint = {}) }
+            bytes.inputStream().use { commitLocalPage(it, first, "png", checkpoint = {}, downloadPage = true) }
             assertThrows(CancellationException::class.java) {
                 bytes.inputStream().use {
-                    commitLocalPage(it, second, "png", checkpoint = {}, beforePublish = { throw CancellationException() })
+                    commitLocalPage(it, second, "png", checkpoint = {}, beforePublish = { throw CancellationException() }, downloadPage = true)
                 }
             }
             assertArrayEquals(bytes, first.withRescueInput { it.readBytes() })

@@ -26,7 +26,9 @@ internal fun parseRescuePageName(name: String): RescuePageName? {
     return RescuePageName(page - 1, extension)
 }
 
-internal fun rescueMarkerName(name: String) = ".$name.rescue-incomplete"
+internal const val RESCUE_MARKER_SUFFIX = ".rescue-incomplete"
+
+internal fun rescueMarkerName(name: String) = ".$name$RESCUE_MARKER_SUFFIX"
 
 internal fun rescuePageCount(vararg counts: Int) = counts.filter { it in 1..MAX_RESCUE_PAGES }.maxOrNull() ?: 0
 
