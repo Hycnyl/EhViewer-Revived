@@ -13,3 +13,9 @@ external fun closeArchive()
 
 // Optional length/CRC32 pairs for each entry followed by the complete ZIP.
 external fun archiveFdBatch(fdBatch: IntArray, names: Array<String>, arcFd: Int, size: Int, fingerprints: LongArray? = null)
+
+// Independent descriptor-backed ZIP access for incremental reuse.
+internal external fun openIncrementalZip(fd: Int): Long
+internal external fun nextIncrementalZipEntry(handle: Long): String?
+internal external fun readIncrementalZipEntry(handle: Long, buffer: ByteArray, offset: Int, length: Int): Int
+internal external fun closeIncrementalZip(handle: Long)

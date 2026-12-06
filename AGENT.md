@@ -99,3 +99,5 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 ## 本轮临时进度
 
 - 以 1.17.37 为基线专项排查 CBZ。用应用的 libarchive 写入器制造 STORED + Data Descriptor 的归档，再通过不可定位的 SAF 管道运行原读取链路。后续保持增量准备和队列交接流程，验证普通路径与 SAF 的真实图片复制。
+
+- 已接入独立 libarchive 描述符读取与归档诊断。候选验收使用原生写入器生成带 Data Descriptor 的稀疏 CBZ，覆盖普通路径、SAF 管道与两种目标格式。

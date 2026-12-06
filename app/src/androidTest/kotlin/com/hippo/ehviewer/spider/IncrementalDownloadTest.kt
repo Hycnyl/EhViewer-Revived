@@ -3,11 +3,15 @@ package com.hippo.ehviewer.spider
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ehviewer.core.database.model.DownloadInfo
+import com.ehviewer.core.files.SystemFileSystem
 import com.ehviewer.core.files.exists
+import com.ehviewer.core.files.openFileDescriptor
 import com.ehviewer.core.files.toOkioPath
+import com.ehviewer.core.files.toUri
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.EhApplication.Companion.imageCache
 import com.hippo.ehviewer.Settings
@@ -21,6 +25,7 @@ import com.hippo.ehviewer.download.IncrementalPhase
 import com.hippo.ehviewer.download.IncrementalRequest
 import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.download.tempDownloadDir
+import com.hippo.ehviewer.jni.archiveFdBatch
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
@@ -68,7 +73,7 @@ class IncrementalDownloadTest {
 
     private suspend fun register(book: BaseGalleryInfo): Path {
         val path = downloadLocation / "${book.gid}-incremental-test"
-        check(path.toFile().mkdirs())
+        SystemFileSystem.createDirectory(path, mustCreate = true)
         writeComicInfo(book.getComicInfo(), path / COMIC_INFO_FILE)
         assertTrue(DownloadManager.restoreFromDirectory(downloadLocation, book, path.name))
         return path
@@ -161,6 +166,139 @@ class IncrementalDownloadTest {
             }
             imageCache.remove(getImageKey(loose.gid, 4))
             Settings.saveAsCbz.value = previous
+        }
+    }
+
+    @Test
+    fun reusesNativeCbzOnlySourceOnDisk() = runBlocking(Dispatchers.IO) {
+        verifyNativeCbzReuse(pipeSource = false)
+    }
+
+    @Test
+    fun reusesNativeCbzOnlySourceThroughSafPipe() = runBlocking(Dispatchers.IO) {
+        verifyNativeCbzReuse(pipeSource = true)
+    }
+
+    private suspend fun verifyNativeCbzReuse(pipeSource: Boolean) {
+        val previousLocation = downloadLocation
+        val previousFormat = Settings.saveAsCbz.value
+        val resolver = appCtx.contentResolver
+        val authority = Uri.parse("content://${SpiderInfoTestProvider.AUTHORITY}")
+        val book = gallery("Native CBZ with sparse original page numbers")
+        val targets = listOf(gallery("Loose output", 3), gallery("CBZ output", 3))
+        val red = png(0xff3300)
+        val blue = png(0x0033ff)
+        val a = "1111111111"
+        val b = "2222222222"
+        try {
+            if (pipeSource) {
+                resolver.call(authority, "reset", null, null)
+                val tree = DocumentsContract.buildTreeDocumentUri(SpiderInfoTestProvider.AUTHORITY, "root")
+                downloadLocation = DocumentsContract.buildDocumentUriUsingTree(tree, "root").toOkioPath()
+                assertFalse(downloadLocation.isAbsolute)
+            }
+            val sourceDir = register(book)
+            val archive = sourceDir / "${book.gid}.cbz"
+            writeNativeCbz(archive, perFilename(1, "png") to red, perFilename(4, "png") to blue)
+            SpiderInfo(book.gid, book.token, book.pages, mutableMapOf(1 to a, 4 to b)).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            val original = archive.withRescueInput { it.readBytes() }
+            assertEquals(8, original[6].toInt() and 8) // Data descriptor
+            assertEquals(0, original[8].toInt()) // STORED
+            assertEquals(setOf(archive.name, COMIC_INFO_FILE, SpiderQueen.SPIDER_INFO_FILENAME), SystemFileSystem.list(sourceDir).map { it.name }.toSet())
+            assertFalse(checkNotNull(book.tempDownloadDir).exists())
+            for (page in 0 until book.pages) {
+                imageCache.remove(getImageKey(book.gid, page))
+                assertFalse(hasIncrementalCachedPage(book.gid, page))
+            }
+            if (pipeSource) {
+                resolver.call(authority, "pipeDocument", DocumentsContract.getDocumentId(archive.toUri()), null)
+                archive.openFileDescriptor("r").use { assertEquals(-1L, it.statSize) }
+            }
+
+            for ((index, target) in targets.withIndex()) {
+                val asCbz = index == 1
+                Settings.saveAsCbz.value = asCbz
+                Settings.saveAsCbz.valueFlow().first { it == asCbz }
+                val dir = register(target)
+                val tokens = mutableMapOf(0 to b, 1 to a, 2 to a)
+                assertTrue(SpiderInfo(target.gid, target.token, target.pages, tokens).saveToCache())
+                val request = IncrementalRequest(target, null, false) {
+                    listOf(GalleryVersionNode(GalleryVersionRef(book.gid, book.token), pages = book.pages))
+                }
+                assertTrue(IncrementalDownload.start(request) { _, _, _, _, _ -> throw AssertionError("The fixture already has all available pTokens") })
+                IncrementalDownload.awaitCompletion()
+                val state = IncrementalDownload.state.value
+                assertEquals(IncrementalPhase.Queued, state?.phase)
+                assertEquals(3, state?.reused)
+                assertEquals(0, state?.remaining)
+
+                // With network disabled, download can finish only by skipping the copied pages.
+                withTimeout(25_000) {
+                    while (DownloadManager.getDownloadState(target.gid) != DownloadInfo.STATE_FINISH) delay(100)
+                }
+                SpiderQueen.awaitRetired(target.gid)
+                val expected = listOf(blue, red, red)
+                if (asCbz) {
+                    verifyNativeTargetCbz(dir / "${target.gid}.cbz", expected)
+                } else {
+                    expected.forEachIndexed { page, bytes ->
+                        assertArrayEquals(bytes, (dir / perFilename(page, "png")).withRescueInput { it.readBytes() })
+                    }
+                }
+                assertEquals(tokens, readCompatFromPath(dir / SpiderQueen.SPIDER_INFO_FILENAME)?.pTokenMap)
+                assertArrayEquals(original, archive.withRescueInput { it.readBytes() })
+            }
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            for (gallery in listOf(book) + targets) {
+                DownloadManager.deleteDownload(gallery.gid, deleteFiles = true)
+            }
+            Settings.saveAsCbz.value = previousFormat
+            if (pipeSource) {
+                downloadLocation = previousLocation
+                resolver.call(authority, "reset", null, null)
+            }
+        }
+    }
+
+    private fun writeNativeCbz(archive: Path, vararg pages: Pair<String, ByteArray>) {
+        val sources = pages.map { (_, bytes) ->
+            File.createTempFile("native-cbz-source-", ".png", appCtx.cacheDir).apply { writeBytes(bytes) }
+        }
+        try {
+            val descriptors = sources.map { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+            try {
+                archive.openFileDescriptor("wt").use { output ->
+                    archiveFdBatch(
+                        descriptors.map { it.fd }.toIntArray(),
+                        pages.map { it.first }.toTypedArray(),
+                        output.fd,
+                        pages.size,
+                        LongArray((pages.size + 1) * 2),
+                    )
+                }
+            } finally {
+                descriptors.forEach { it.close() }
+            }
+        } finally {
+            sources.forEach { it.delete() }
+        }
+    }
+
+    private fun verifyNativeTargetCbz(archive: Path, expected: List<ByteArray>) {
+        // Validate the reader output independently with Java ZipFile against a tiny fixture.
+        val local = File.createTempFile("native-cbz-target-", ".cbz", appCtx.cacheDir)
+        try {
+            archive.withRescueInput { input -> local.outputStream().use { input.copyTo(it) } }
+            ZipFile(local).use { zip ->
+                expected.forEachIndexed { page, bytes ->
+                    val entry = requireNotNull(zip.getEntry(perFilename(page, "png")))
+                    assertArrayEquals(bytes, zip.getInputStream(entry).use { it.readBytes() })
+                }
+            }
+        } finally {
+            local.delete()
         }
     }
 

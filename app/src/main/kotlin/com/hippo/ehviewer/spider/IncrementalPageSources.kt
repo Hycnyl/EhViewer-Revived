@@ -8,11 +8,14 @@ import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhApplication.Companion.imageCache
 import com.hippo.ehviewer.client.getImageKey
 import com.hippo.ehviewer.coil.read
+import com.hippo.ehviewer.jni.closeIncrementalZip
+import com.hippo.ehviewer.jni.nextIncrementalZipEntry
+import com.hippo.ehviewer.jni.openIncrementalZip
+import com.hippo.ehviewer.jni.readIncrementalZipEntry
 import java.io.File
 import java.io.InputStream
-import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
+import logcat.LogPriority
 import okio.Path
 import splitties.init.appCtx
 
@@ -55,58 +58,57 @@ internal fun indexDownloadPages(gid: Long, directory: Path?, temporary: Path?, a
         }
         addLoose(directory, IncrementalStorage.Loose)
         if (temporary != directory) addLoose(temporary, IncrementalStorage.Temporary)
-        if (archive != null) {
-            val entries = inspectIncrementalArchive(archive, checkpoint)
-            for ((name, count) in entries.groupingBy { it }.eachCount()) {
-                if (count != 1) continue
-                val page = parseRescuePageName(name) ?: continue
-                add(IncrementalPage(page, IncrementalStorage.Archive, archiveName = name))
-            }
-        }
+        if (archive != null) addAll(inspectIncrementalArchive(gid, archive, checkpoint))
     }
     return IndexedDownloadPages(gid, pages, archive)
 }
 
-private fun inspectIncrementalArchive(file: Path, checkpoint: () -> Unit): List<String> = localCandidate {
-    openIncrementalZip(file)?.use { zip ->
-        zip.zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
-    } ?: file.withRescueInput { stream ->
-        ZipInputStream(stream).use { zip ->
+private const val ARCHIVE_TAG = "IncrementalArchive"
+
+private fun inspectIncrementalArchive(gid: Long, file: Path, checkpoint: () -> Unit): List<IncrementalPage> {
+    val entries = localCandidate(onFailure = { error ->
+        logcat(ARCHIVE_TAG, LogPriority.WARN) { "gid=$gid index=failed: ${error.message}" }
+    }) {
+        file.withIncrementalZip { zip ->
             buildList {
-                val discard = ByteArray(64 * 1024)
                 while (true) {
                     checkpoint()
-                    val entry = zip.nextEntry ?: break
-                    if (!entry.isDirectory && parseRescuePageName(entry.name) != null) add(entry.name)
-                    while (zip.read(discard) != -1) checkpoint()
+                    val name = zip.nextEntry() ?: break
+                    if (parseRescuePageName(name) != null) add(name)
                 }
             }
         }
+    } ?: return emptyList()
+    val pages = entries.groupingBy { it }.eachCount().mapNotNull { (name, count) ->
+        val page = parseRescuePageName(name)?.takeIf { count == 1 } ?: return@mapNotNull null
+        IncrementalPage(page, IncrementalStorage.Archive, archiveName = name)
     }
-}.orEmpty()
-
-private class IncrementalZip(val zip: ZipFile, private val descriptor: AutoCloseable?) : AutoCloseable {
-    override fun close() {
-        try {
-            zip.close()
-        } finally {
-            descriptor?.close()
-        }
-    }
+    logcat(ARCHIVE_TAG, LogPriority.DEBUG) { "gid=$gid index=ok imageEntries=${entries.size} indexed=${pages.size}" }
+    return pages
 }
 
-// Seekable SAF descriptors can use the ZIP directory without allocating another archive.
-private fun openIncrementalZip(file: Path): IncrementalZip? = localCandidate {
-    if (file.isAbsolute) {
-        IncrementalZip(ZipFile(file.toString()), null)
-    } else {
-        val fd = file.openFileDescriptor("r")
-        try {
-            IncrementalZip(ZipFile("/proc/self/fd/${fd.fd}"), fd)
-        } catch (error: Throwable) {
-            fd.close()
-            throw error
-        }
+private class IncrementalZipReader(private val handle: Long) : InputStream() {
+    private val singleByte = ByteArray(1)
+
+    fun nextEntry() = nextIncrementalZipEntry(handle)
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (offset < 0 || length < 0 || offset > buffer.size - length) throw IndexOutOfBoundsException()
+        if (length == 0) return 0
+        return readIncrementalZipEntry(handle, buffer, offset, length)
+    }
+
+    override fun read(): Int = if (read(singleByte, 0, 1) == -1) -1 else singleByte[0].toInt() and 0xff
+}
+
+// libarchive selects ZIP central-directory access on seekable descriptors and its
+// streaming reader on pipes. The provider's descriptor stays open for both modes.
+private inline fun <T> Path.withIncrementalZip(block: (IncrementalZipReader) -> T): T = openFileDescriptor("r").use { descriptor ->
+    val handle = openIncrementalZip(descriptor.fd)
+    try {
+        block(IncrementalZipReader(handle))
+    } finally {
+        closeIncrementalZip(handle)
     }
 }
 
@@ -128,6 +130,7 @@ internal fun <T> withIncrementalCachedPage(gid: Long, index: Int, block: (String
 }
 
 internal fun withIncrementalArchive(
+    gid: Long,
     archive: Path,
     pending: Map<String, List<Int>>,
     checkpoint: () -> Unit,
@@ -135,56 +138,52 @@ internal fun withIncrementalArchive(
     copy: (InputStream, String, RescueFingerprint?, Int) -> Unit,
 ) {
     if (pending.isEmpty()) return
-    val indexed = openIncrementalZip(archive)
-    if (indexed != null) {
-        indexed.use {
-            for ((name, targets) in pending) {
+    val failed = { error: Exception ->
+        logcat(ARCHIVE_TAG, LogPriority.WARN) { "gid=$gid extraction=failed: ${error.message}" }
+    }
+    localCandidate(onFailure = failed) {
+        archive.withIncrementalZip { zip ->
+            var scannedMatches = 0
+            val wantedEntries = pending.keys.toMutableSet()
+            while (wantedEntries.isNotEmpty()) {
                 checkpoint()
-                val entry = it.zip.getEntry(name) ?: continue
-                val extension = parseRescuePageName(name)?.extension ?: continue
-                val fingerprint = RescueFingerprint(entry.size, entry.crc).takeIf { pair -> pair.size > 0 && pair.crc >= 0 }
-                for (target in targets) {
-                    if (!stillNeeded(target)) continue
-                    localCandidate { it.zip.getInputStream(entry).use { input -> copy(input, extension, fingerprint, target) } }
+                val name = zip.nextEntry() ?: break
+                if (!wantedEntries.remove(name)) continue
+                val targets = pending.getValue(name).filter(stillNeeded)
+                val page = parseRescuePageName(name) ?: continue
+                if (targets.isEmpty()) continue
+                scannedMatches++
+                localCandidate(onFailure = failed) {
+                    if (targets.size == 1) {
+                        copy(zip, page.extension, null, targets.single())
+                    } else {
+                        // A sequential reader sees each entry once. Only duplicate target
+                        // pages need one page of temporary storage.
+                        val staged = File.createTempFile("incremental-page-", ".tmp", appCtx.cacheDir)
+                        try {
+                            val fingerprint = staged.outputStream().use { readRescueBytes(zip, it, page.extension, checkpoint) }
+                            for (target in targets) {
+                                localCandidate(onFailure = failed) {
+                                    staged.inputStream().use { copy(it, page.extension, fingerprint, target) }
+                                }
+                            }
+                        } finally {
+                            staged.delete()
+                        }
+                    }
                 }
             }
-        }
-        return
-    }
-
-    // A pipe has no central directory access. Read in order and spool only one matched
-    // entry at a time, so repeated fingerprints still get independent target files.
-    localCandidate {
-        archive.withRescueInput { stream ->
-            ZipInputStream(stream).use { zip ->
-                val discard = ByteArray(64 * 1024)
-                while (true) {
-                    checkpoint()
-                    val entry = zip.nextEntry ?: break
-                    val targets = pending[entry.name].orEmpty().filter(stillNeeded)
-                    val name = parseRescuePageName(entry.name)
-                    if (targets.isEmpty() || name == null) {
-                        while (zip.read(discard) != -1) checkpoint()
-                        continue
-                    }
-                    val page = File.createTempFile("incremental-page-", ".tmp", appCtx.cacheDir)
-                    try {
-                        val fingerprint = localCandidate {
-                            page.outputStream().use { readRescueBytes(zip, it, name.extension, checkpoint) }
-                        } ?: continue
-                        for (target in targets) {
-                            localCandidate { page.inputStream().use { copy(it, name.extension, fingerprint, target) } }
-                        }
-                    } finally {
-                        page.delete()
-                    }
-                }
+            logcat(ARCHIVE_TAG, LogPriority.DEBUG) {
+                "gid=$gid extraction matchedEntries=$scannedMatches missingEntries=${wantedEntries.size}"
             }
         }
     }
 }
 
-internal inline fun <T> localCandidate(block: () -> T): T? = try {
+internal inline fun <T> localCandidate(
+    onFailure: (Exception) -> Unit = {},
+    block: () -> T,
+): T? = try {
     block()
 } catch (cancelled: CancellationException) {
     throw cancelled
@@ -192,5 +191,6 @@ internal inline fun <T> localCandidate(block: () -> T): T? = try {
     throw writeFailure
 } catch (error: Exception) {
     logcat("IncrementalDownload", error)
+    onFailure(error)
     null
 }

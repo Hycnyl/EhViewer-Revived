@@ -2,6 +2,7 @@
 package com.hippo.ehviewer.download
 
 import com.ehviewer.core.files.exists
+import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.spider.IncrementalPage
 import com.hippo.ehviewer.spider.IncrementalStorage
 import com.hippo.ehviewer.spider.IndexedDownloadPages
@@ -20,6 +21,7 @@ import com.hippo.ehviewer.spider.withIncrementalArchive
 import com.hippo.ehviewer.spider.withIncrementalCachedPage
 import com.hippo.ehviewer.spider.withRescueInput
 import java.io.InputStream
+import logcat.LogPriority
 import okio.Path
 
 internal data class IncrementalBook(val metadata: SpiderInfo, val files: IndexedDownloadPages)
@@ -78,6 +80,7 @@ internal fun reuseIncrementalPages(
         hasIncrementalCachedPage(gid, index)
     }
     val planned = candidates.keys.sumOf { matches.getValue(it).size }
+    logcat("IncrementalDownload", LogPriority.DEBUG) { "gid=${target.gid} pTokenMatches=$planned fingerprints=${candidates.size}" }
     val copied = mutableSetOf<Int>()
     progress(0, planned)
 
@@ -118,10 +121,14 @@ internal fun reuseIncrementalPages(
     for (book in books.sortedBy { it.metadata.gid }) {
         val archive = book.files.archive ?: continue
         val request = archiveRequests[book.metadata.gid] ?: continue
-        if (request.values.none { targets -> targets.any { it !in copied } }) continue
-        withIncrementalArchive(archive, request, checkpoint, stillNeeded = { it !in copied }) { input, extension, fingerprint, targetIndex ->
+        val matched = request.values.asSequence().flatten().filterNot(copied::contains).toSet().size
+        if (matched == 0) continue
+        val before = copied.size
+        val gid = book.metadata.gid
+        withIncrementalArchive(gid, archive, request, checkpoint, stillNeeded = { it !in copied }) { input, extension, fingerprint, targetIndex ->
             copy(targetIndex, extension, input, fingerprint)
         }
+        logcat("IncrementalArchive", LogPriority.DEBUG) { "gid=$gid matchedPages=$matched copied=${copied.size - before}" }
     }
 
     for ((token, pool) in candidates) {
@@ -136,5 +143,6 @@ internal fun reuseIncrementalPages(
             }
         }
     }
+    logcat("IncrementalDownload", LogPriority.DEBUG) { "gid=${target.gid} reuseFinished matched=$planned copied=${copied.size}" }
     return IncrementalCopyResult(copied.size, existing.size, target.authoritativePages)
 }

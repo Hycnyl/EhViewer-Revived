@@ -556,3 +556,72 @@ Java_com_hippo_ehviewer_jni_ArchiveKt_archiveFdBatch(JNIEnv *env, jclass clazz, 
         if (exception) (*env)->ThrowNew(env, exception, "Could not completely read or write the CBZ archive");
     }
 }
+
+// Incremental reuse owns one ZIP reader per descriptor. It never touches the reader
+// screen's mapping, entry table, password or decompression pool above.
+static void incremental_zip_error(JNIEnv *env, struct archive *arc, const char *operation) {
+    const char *detail = arc ? archive_error_string(arc) : NULL;
+    LOGW("Incremental ZIP %s: %s", operation, detail ? detail : "no archive detail");
+    jclass exception = (*env)->FindClass(env, "java/io/IOException");
+    if (exception) (*env)->ThrowNew(env, exception, operation);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_hippo_ehviewer_jni_ArchiveKt_openIncrementalZip(JNIEnv *env, jclass clazz, jint fd) {
+    EH_UNUSED(clazz);
+    struct archive *arc = archive_read_new();
+    if (!arc || archive_read_support_format_zip(arc) != ARCHIVE_OK ||
+        archive_read_open_fd(arc, fd, 64 * 1024) != ARCHIVE_OK) {
+        incremental_zip_error(env, arc, "Could not open the ZIP descriptor");
+        if (arc) archive_read_free(arc);
+        return 0;
+    }
+    return (jlong)(intptr_t)arc;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_hippo_ehviewer_jni_ArchiveKt_nextIncrementalZipEntry(JNIEnv *env, jclass clazz, jlong handle) {
+    EH_UNUSED(clazz);
+    struct archive *arc = (struct archive *)(intptr_t)handle;
+    struct archive_entry *entry;
+    for (;;) {
+        int status = archive_read_next_header(arc, &entry);
+        if (status == ARCHIVE_EOF) return NULL;
+        if (status != ARCHIVE_OK && status != ARCHIVE_WARN) {
+            incremental_zip_error(env, arc, "Could not enumerate ZIP entries");
+            return NULL;
+        }
+        if (archive_entry_filetype(entry) != AE_IFREG) continue;
+        const char *name = archive_entry_pathname(entry);
+        if (!name) continue;
+        // Canonical EhViewer/EhBridge page names are ASCII. Never pass arbitrary ZIP
+        // filename bytes to JNI's modified UTF-8 decoder.
+        const unsigned char *ch = (const unsigned char *)name;
+        while (*ch && *ch < 0x80) ch++;
+        if (!*ch) return (*env)->NewStringUTF(env, name);
+    }
+}
+
+JNIEXPORT jint JNICALL
+Java_com_hippo_ehviewer_jni_ArchiveKt_readIncrementalZipEntry(JNIEnv *env, jclass clazz, jlong handle,
+                                                           jbyteArray buffer, jint offset, jint length) {
+    EH_UNUSED(clazz);
+    struct archive *arc = (struct archive *)(intptr_t)handle;
+    jbyte chunk[32 * 1024];
+    size_t capacity = (size_t)length < sizeof(chunk) ? (size_t)length : sizeof(chunk);
+    la_ssize_t count = archive_read_data(arc, chunk, capacity);
+    if (count < 0) {
+        incremental_zip_error(env, arc, "Could not read or verify a ZIP entry");
+        return -1;
+    }
+    if (count == 0) return -1;
+    (*env)->SetByteArrayRegion(env, buffer, offset, (jsize)count, chunk);
+    return (jint)count;
+}
+
+JNIEXPORT void JNICALL
+Java_com_hippo_ehviewer_jni_ArchiveKt_closeIncrementalZip(JNIEnv *env, jclass clazz, jlong handle) {
+    EH_UNUSED(env);
+    EH_UNUSED(clazz);
+    archive_read_free((struct archive *)(intptr_t)handle);
+}
