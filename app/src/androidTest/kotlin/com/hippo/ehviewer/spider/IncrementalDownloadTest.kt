@@ -194,7 +194,8 @@ class IncrementalDownloadTest {
             if (pipeSource) {
                 resolver.call(authority, "reset", null, null)
                 val tree = DocumentsContract.buildTreeDocumentUri(SpiderInfoTestProvider.AUTHORITY, "root")
-                downloadLocation = DocumentsContract.buildDocumentUriUsingTree(tree, "root").toOkioPath()
+                val safRoot = DocumentsContract.buildDocumentUriUsingTree(tree, "root").toOkioPath()
+                selectDownloadRoot(safRoot)
                 assertFalse(downloadLocation.isAbsolute)
             }
             val sourceDir = register(book)
@@ -256,9 +257,16 @@ class IncrementalDownloadTest {
             }
             Settings.saveAsCbz.value = previousFormat
             if (pipeSource) {
-                downloadLocation = previousLocation
+                selectDownloadRoot(previousLocation)
                 resolver.call(authority, "reset", null, null)
             }
+        }
+    }
+
+    private suspend fun selectDownloadRoot(root: Path) {
+        downloadLocation = root
+        withTimeout(10_000) {
+            while (downloadLocation != root) delay(25)
         }
     }
 
