@@ -1,0 +1,108 @@
+name: Validate incremental copy and recovery
+
+on:
+  push:
+    branches: [delivery-1.17.39]
+    paths: ['.github/workflows/verify-incremental-1.17.39.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  download-protection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: e86db97c2d87df9163ef8f7bd278ddfa837bd006
+      - uses: actions/setup-java@v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-37.2 build-tools;37.0.0 cmake;3.31.6 ndk;30.0.16248370'
+      - name: Install native build prerequisites
+        run: |
+          command -v m4 || { sudo apt-get update && sudo apt-get install -y m4; }
+          rustup toolchain install "$(python3 -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')" --profile minimal --component rust-src,rustfmt,clippy --target aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: app/src/main/rust
+      - uses: gradle/actions/setup-gradle@v6.4.1
+      - name: Format and compile the Android fixtures
+        run: |
+          ./gradlew spotlessApply --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process
+          echo 'BEGIN_KOTLIN_FORMAT_PATCH'
+          git -c core.quotePath=false diff --no-color -- '*.kt' '*.kts'
+          echo 'END_KOTLIN_FORMAT_PATCH'
+          ./gradlew :app:compileDefaultDebugAndroidTestKotlin --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process
+      - name: Check incremental entry and progress controls
+        run: ./gradlew :app:testDefaultDebugUnitTest --tests '*GalleryDialogUiTest.versionOffersIncrementalDownloadBeforeAnySourceHasBeenFound' --tests '*GalleryDialogUiTest.backgroundActionClosesProgressAndReopeningStillOffersCancellation' --tests '*IncrementalReuseTest' --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run offline native CBZ reuse and SAF regressions
+        uses: ReactiveCircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          profile: pixel_6
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          heap-size: 512M
+          force-avd-creation: true
+          disable-animations: false
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            adb shell cmd connectivity airplane-mode enable
+            adb shell svc wifi disable
+            adb shell svc data disable
+            ./gradlew :app:connectedDefaultDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceOnDisk,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceThroughSafPipe,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats,com.hippo.ehviewer.spider.IncrementalDownloadTest#copiesToSafAndPreservesCommittedDataOnCancellation,com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesAnInterruptedSafPreparationAndKeepsCommittedPages,com.hippo.ehviewer.spider.IncrementalDownloadTest#theOrdinaryDownloaderCanReplaceARecognizedInterruptedPage,com.hippo.ehviewer.spider.IncrementalDownloadTest#physicalPublicationProtectsAFileThatAppearsAfterStaging,com.hippo.ehviewer.spider.DownloadProtectionTest#archiveWriterMeasuresEntriesAndCompleteZipThroughPipe,com.hippo.ehviewer.spider.DownloadProtectionTest#safWriteReadsTheBackupAfterTheProviderInterruptsReplacementAndRollback,com.hippo.ehviewer.spider.DownloadProtectionTest#interruptedDownloadKeepsOnlyVerifiedSourcesEligibleForCleanup --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - name: Show device assertions on failure
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for report in Path('app/build/outputs/androidTest-results').rglob('*.xml'):
+              for case in ET.parse(report).iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      print(case.get('name'), failure.get('message', ''), (failure.text or '')[:4000])
+          for report in Path('app/build/outputs/androidTest-results').rglob('logcat-*.txt'):
+              lines = report.read_text(errors='replace').splitlines()
+              for line in lines:
+                  if 'IncrementalArchive' in line or ('IncrementalDownload' in line and ('Exception' in line or 'pTokenMatches=' in line or 'reuseFinished' in line)):
+                      print(line)
+              for i, line in enumerate(lines):
+                  if 'FATAL EXCEPTION' in line or 'Fatal signal' in line:
+                      print('\n'.join(lines[i:i+24]))
+                      break
+          PY
+      - name: Require all copy, resume and storage regressions to pass
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          root = Path('app/build/outputs/androidTest-results')
+          expected = {"reusesNativeCbzOnlySourceOnDisk", "reusesNativeCbzOnlySourceThroughSafPipe", "reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats", "copiesToSafAndPreservesCommittedDataOnCancellation", "retriesAnInterruptedSafPreparationAndKeepsCommittedPages", "theOrdinaryDownloaderCanReplaceARecognizedInterruptedPage", "physicalPublicationProtectsAFileThatAppearsAfterStaging", "archiveWriterMeasuresEntriesAndCompleteZipThroughPipe", "safWriteReadsTheBackupAfterTheProviderInterruptsReplacementAndRollback", "interruptedDownloadKeepsOnlyVerifiedSourcesEligibleForCleanup"}
+          cases = [c for f in root.rglob('*.xml') for c in ET.parse(f).iter('testcase') if c.get('name') in expected]
+          assert expected == {c.get('name') for c in cases}, 'Missing regression tests'
+          assert all(not list(c.findall('failure') + c.findall('error') + c.findall('skipped')) for c in cases)
+          print('PASS:', ', '.join(sorted(expected)))
+          for f in root.rglob('logcat-*.txt'):
+              for line in f.read_text(errors='replace').splitlines():
+                  if 'IncrementalArchive' in line or ('IncrementalDownload' in line and ('pTokenMatches=' in line or 'reuseFinished' in line)):
+                      print(line)
+          PY
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: incremental-1.17.39-regressions
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/test-results/testDefaultDebugUnitTest/
+          retention-days: 7
