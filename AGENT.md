@@ -100,3 +100,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 
 - 以 1.17.38 为基线。准备在 offline Android 仪器测试中以同一原生大型 CBZ 量取普通目标与 SAF 目标的复用耗时和文件访问次数，另外复现旧未完成标记对增量和普通下载的影响。
 - 1.17.38 的 Android API 35 预跑使用 320 页、209.1 MiB 的同一原生 CBZ。专属临时目录复制阶段 2.745 秒，观测到 361 次 SAF 查询。SAF 散图复制阶段 9.131 秒，观测到 5161 次查询和 968 次打开读取。已根据来源形态、持久化文件和 provider 计数编写候选，待同设备前后对照及中断回归。[基线实测](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47679322226)。
+- Android API 35 设备回归已通过，覆盖原生 CBZ、SAF、非连续页码、旧标记、新暂存事务、取消与普通下载补齐。正完成工具提示、后台运行和同机性能验收，再构建正式版本。[离线回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47681003304) · [同机对照与强行停止](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47680596306)。
