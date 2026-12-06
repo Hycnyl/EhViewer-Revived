@@ -70,7 +70,7 @@ private fun inspectIncrementalArchive(gid: Long, file: Path, checkpoint: () -> U
         logcat(ARCHIVE_TAG, LogPriority.WARN) { "gid=$gid index=failed: ${error.message}" }
     }) {
         file.withIncrementalZip { zip ->
-            buildList {
+            buildList<String> {
                 while (true) {
                     checkpoint()
                     val name = zip.nextEntry() ?: break
