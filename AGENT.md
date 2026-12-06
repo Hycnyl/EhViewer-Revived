@@ -95,13 +95,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 旧版 SAF 路径已复现打开失败，普通路径和 SAF 的离线复用矩阵通过。正式构建源码 `c9c253fc482040729a2f35766e0e64c83b30fc3c`，与验收版本仅有开发文档差异。[旧版诊断](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47613844767) · [离线复用验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47613775550)。下一步为正式 Profile 采集、五包构建、签名及公开发布验证。
-- Android API 35 已定位旧版故障：SAF 管道经 /proc/self/fd 重开返回 EACCES，ZipInputStream 能返回首个 STORED 条目但报告尺寸 -1、读取 0 字节，旧 SAF 索引 1 张、复制 0 张；同归档普通路径索引 2 张。候选四种存储组合均复用 3 页、断网完成、逐字节验证来源不变。[旧版复现](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47613844767) · [六项离线回归](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47613775550) · [正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47614540704)。
-- 正式源码的 Release Kotlin、AAR 依赖元数据和 Spotless 已通过，正在重新采集两套阅读器的 Baseline Profile 和 Startup Profile。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47614540704)。现有缓存清理回归已通过 [Actions](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47614555008)。
-- 已重新生成正式版 Baseline Profile 和 Startup Profile，两个离线阅读器的覆盖校验通过。正在完成五种 APK 的构建与来源校验，完成后使用既有证书签名。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47614540704)。
-- 五种正式 APK 已构建，已锁定未签名 Artifact `15974625235` 和摘要，正在使用既有证书签名与交接正式验证。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47617844377)。
-- 既有发布证书已通过身份核验，五个 APK 已完成签名并交接。正式发布验收正在验证签名、Android 8/13/16 安装、1.17.37 覆盖升级以及公开下载摘要。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47617844377) · [发布验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47617901888)。
-- 1.17.38 已正式发布，标签和源码核对通过，五个 APK 的 V2/V3 签名、API 26/33/36 安装、API 33 覆盖升级和公开文件摘要全部通过。正在清理本轮临时分支和废弃的排查产物。[Release](https://github.com/Hycnyl/EhViewer-Revived/releases/tag/v1.17.38) · [发布验收](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/47617901888)。
