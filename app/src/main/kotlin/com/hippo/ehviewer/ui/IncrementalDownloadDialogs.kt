@@ -192,6 +192,7 @@ internal fun IncrementalProgressDialog(
     status: IncrementalStatus,
     dismiss: () -> Unit,
     cancel: () -> Unit = IncrementalDownload::cancel,
+    galleryTitle: String = EhUtils.getSuitableTitle(status.target),
     normalDownload: () -> Unit,
 ) {
     AlertDialog(
@@ -199,7 +200,7 @@ internal fun IncrementalProgressDialog(
         title = { Text(stringResource(R.string.incremental_download)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(EhUtils.getSuitableTitle(status.target), style = MaterialTheme.typography.titleSmall)
+                Text(galleryTitle, style = MaterialTheme.typography.titleSmall)
                 Text(
                     when (status.phase) {
                         IncrementalPhase.Versions -> stringResource(R.string.incremental_versions)

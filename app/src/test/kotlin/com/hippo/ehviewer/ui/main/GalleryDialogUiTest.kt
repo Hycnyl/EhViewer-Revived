@@ -138,7 +138,7 @@ class GalleryDialogUiTest {
         compose.setContent {
             MaterialTheme {
                 GalleryVersionTimelineNode(
-                    node = GalleryVersionNode(ref, title = "Version"),
+                    node = GalleryVersionNode(ref.copy(token = null), title = "Version"),
                     roles = emptyList(),
                     columnWidth = rememberGalleryVersionColumnWidth(null),
                     first = true,
@@ -168,6 +168,7 @@ class GalleryDialogUiTest {
                     IncrementalProgressDialog(
                         IncrementalStatus(gallery, phase = phase, reused = 2, planned = 5),
                         dismiss = { shown = false },
+                        galleryTitle = "Preparing",
                         cancel = {
                             cancellations++
                             phase = IncrementalPhase.Cancelled
