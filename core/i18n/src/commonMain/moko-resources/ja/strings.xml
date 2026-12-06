@@ -881,5 +881,6 @@
     <string name="incremental_busy">ギャラリーは使用中です。ダウンロードを一時停止するか、閲覧画面を閉じてからやり直してください。</string>
     <string name="incremental_failed">準備を停止しました。保存済みページから再開できます。</string>
     <string name="incremental_close">閉じる</string>
+    <string name="incremental_run_in_background">バックグラウンドで実行</string>
     <string name="incremental_preparing">ダウンロード準備中</string>
 </resources>

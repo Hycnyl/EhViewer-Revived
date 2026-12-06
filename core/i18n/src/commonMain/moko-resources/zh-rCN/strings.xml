@@ -929,5 +929,6 @@
     <string name="incremental_busy">画廊正在使用。请暂停下载或退出阅读器后重试。</string>
     <string name="incremental_failed">准备已停止，已保存的页面可用于续传。</string>
     <string name="incremental_close">关闭</string>
+    <string name="incremental_run_in_background">后台运行</string>
     <string name="incremental_preparing">正在准备下载</string>
 </resources>

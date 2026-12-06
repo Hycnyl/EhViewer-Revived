@@ -792,5 +792,6 @@
     <string name="incremental_busy">畫廊使用中。請暫停下載或關閉閱讀器後再試。</string>
     <string name="incremental_failed">準備已停止，已儲存的頁面可用於續傳。</string>
     <string name="incremental_close">關閉</string>
+    <string name="incremental_run_in_background">背景執行</string>
     <string name="incremental_preparing">正在準備下載</string>
 </resources>

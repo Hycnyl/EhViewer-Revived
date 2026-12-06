@@ -169,10 +169,9 @@ internal fun incrementalVersionActions(
         val downloadState = DownloadManager.getDownloadState(node.ref.gid)
         when {
             status?.target?.gid == node.ref.gid && status?.active == true -> ({ progress = true })
-            status?.active == true || !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
+            !node.ref.canRequest || downloadState == DownloadInfo.STATE_FINISH || downloadState.isQueuedDownload -> null
             registered != null && registered.token != node.ref.token -> null
-            local.any { it.gid != node.ref.gid } -> ({ selection = node })
-            else -> null
+            else -> ({ selection = node })
         }
     }
 }
@@ -221,7 +220,7 @@ internal fun IncrementalProgressDialog(status: IncrementalStatus, dismiss: () ->
         dismissButton = {
             if (status.active || status.phase == IncrementalPhase.NoMatch) {
                 TextButton(onClick = dismiss) {
-                    Text(stringResource(R.string.incremental_close))
+                    Text(stringResource(if (status.active) R.string.incremental_run_in_background else R.string.incremental_close))
                 }
             }
         },

@@ -947,5 +947,6 @@
     <string name="incremental_busy">Gallery in use. Pause its download or close its reader and try again.</string>
     <string name="incremental_failed">Incremental preparation stopped. Saved pages are available to resume.</string>
     <string name="incremental_close">Close</string>
+    <string name="incremental_run_in_background">Run in background</string>
     <string name="incremental_preparing">Preparing download</string>
 </resources>
