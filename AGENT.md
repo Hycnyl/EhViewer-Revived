@@ -95,13 +95,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。增量下载改动用 `incremental-download.yml` 检查 GND、预览确认和离线复用，可作为正式发布的专项验证。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 1.17.40 / 180115 源码 `4a1c25cfa8bc36c6fc0daa0226b9b541450b20bf` 已通过 GND、预览授权与匹配 JVM/Compose 测试和 API 35 离线复制、确认后文件复查、原生 CBZ、SAF 及续传验收。正式构建已触发，完成后使用现有 Secrets 签名并走发布验证。[专项结果](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48633359390)
-- 正式构建通过 Release Kotlin、依赖和格式检查，正在用离线用例重新生成 Baseline 与 Startup Profile。完成后核对五种未签名 APK 的 Artifact 来源和摘要。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48635589124)
-- 离线 Baseline/Startup Profile 已生成并通过两套阅读器覆盖校验，正式 APK 正在按五种架构组装。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48635589124)
-- 五种未签名 APK 已完成，Artifact `16454189304` 的构建来源、字节长度和 SHA-256 已登记。已启动一次性签名交接分支 `sign-release-1.17.40`，提交 `3b56a5a22fb8`，签名前对下载的实际字节再次核对。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48635589124)
-- 五种 APK 已使用正式证书完成签名与校验，公开交接包已送入发布流程。发布验证正在检查安装、1.17.39 覆盖升级与公开下载摘要。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48644180168) · [发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48644348368)
-- 发布验证的 API 26、33 安装及升级已通过。首次 API 36 执行在安装前因模拟器 `adb root` 连接断开而失败，已在同一运行重试失败作业，复用已经签名的产物。[发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48644348368)
-- 1.17.40 已正式发布，Android 16 安装在重试通过后完成全部发布校验。正式标签和七份公开附件的大小与 SHA-256 均已和签名记录对照。正在清理本轮临时分支及进度章节。[正式发布](https://github.com/Hycnyl/EhViewer-Revived/releases/tag/v1.17.40) · [发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48644348368)
