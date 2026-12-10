@@ -25,9 +25,9 @@ import com.hippo.ehviewer.spider.SpiderInfoFetch
 import com.hippo.ehviewer.spider.SpiderInfoFile
 import com.hippo.ehviewer.spider.SpiderQueen.Companion.SPIDER_INFO_FILENAME
 import com.hippo.ehviewer.spider.authoritativePages
-import com.hippo.ehviewer.spider.hasIncrementalCachedPage
 import com.hippo.ehviewer.spider.encodeForStorage
 import com.hippo.ehviewer.spider.fetchSpiderInfo
+import com.hippo.ehviewer.spider.hasIncrementalCachedPage
 import com.hippo.ehviewer.spider.indexDownloadPages
 import com.hippo.ehviewer.spider.localCandidate
 import com.hippo.ehviewer.spider.mergeMissingFrom

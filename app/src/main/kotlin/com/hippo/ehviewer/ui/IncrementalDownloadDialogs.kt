@@ -79,28 +79,30 @@ internal fun incrementalVersionActions(
             val downloadState = DownloadManager.getDownloadState(node.ref.gid)
             when {
                 status?.target?.let { it.gid == node.ref.gid && it.token == node.ref.token } == true && status?.active == true -> ({ shown = node.ref })
-                canAttemptIncrementalDownload(node.ref, registered?.token, downloadState) -> ({
-                    val target = if (node.ref.gid == detail.gid) {
-                        detail.galleryInfo
-                    } else {
-                        registered?.galleryInfo ?: BaseGalleryInfo(
-                            gid = node.ref.gid,
-                            token = checkNotNull(node.ref.token),
-                            title = node.title,
-                            titleJpn = node.titleJpn,
-                            thumbKey = node.thumbKey,
-                            posted = node.posted,
-                            uploader = node.uploader,
-                            pages = node.pages ?: 0,
-                            category = EhUtils.getCategory(node.category),
-                        )
+                canAttemptIncrementalDownload(node.ref, registered?.token, downloadState) -> (
+                    {
+                        val target = if (node.ref.gid == detail.gid) {
+                            detail.galleryInfo
+                        } else {
+                            registered?.galleryInfo ?: BaseGalleryInfo(
+                                gid = node.ref.gid,
+                                token = checkNotNull(node.ref.token),
+                                title = node.title,
+                                titleJpn = node.titleJpn,
+                                thumbKey = node.thumbKey,
+                                posted = node.posted,
+                                uploader = node.uploader,
+                                pages = node.pages ?: 0,
+                                category = EhUtils.getCategory(node.category),
+                            )
+                        }
+                        if (IncrementalDownload.start(IncrementalRequest(target) { resolve(node.ref) })) {
+                            shown = node.ref
+                        } else {
+                            Toast.makeText(context, R.string.incremental_task_busy, Toast.LENGTH_SHORT).show()
+                        }
                     }
-                    if (IncrementalDownload.start(IncrementalRequest(target) { resolve(node.ref) })) {
-                        shown = node.ref
-                    } else {
-                        Toast.makeText(context, R.string.incremental_task_busy, Toast.LENGTH_SHORT).show()
-                    }
-                })
+                    )
                 else -> null
             }
         }

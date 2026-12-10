@@ -82,7 +82,7 @@ class IncrementalDownloadTest {
         return path
     }
 
-private fun selectDownloadFormat(cbz: Boolean) {
+    private suspend fun selectDownloadFormat(cbz: Boolean) {
         Settings.withMutableSnapshot { it[Settings.saveAsCbz] = cbz }
         assertEquals(cbz, Settings.snapshot()[Settings.saveAsCbz])
     }
@@ -112,9 +112,11 @@ private fun selectDownloadFormat(cbz: Boolean) {
             val request = IncrementalRequest(target) {
                 listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token), pages = source.pages))
             }
-            assertTrue(IncrementalDownload.start(request) { gid, key, _, _, _ ->
-                SpiderInfoFetch(SpiderInfo(gid, key, 2, mutableMapOf(0 to token, 1 to "5555555555")))
-            })
+            assertTrue(
+                IncrementalDownload.start(request) { gid, key, _, _, _ ->
+                    SpiderInfoFetch(SpiderInfo(gid, key, 2, mutableMapOf(0 to token, 1 to "5555555555")))
+                },
+            )
             val status = awaitPreview(target)
             val preview = checkNotNull(status.preview)
             assertEquals(2, preview.total)
@@ -154,9 +156,13 @@ private fun selectDownloadFormat(cbz: Boolean) {
             original.forEachIndexed { index, bytes -> (sourceDir / perFilename(index, "png")).write { write(bytes) } }
             SpiderInfo(source.gid, source.token, 2, tokens.toMutableMap()).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
             assertTrue(SpiderInfo(target.gid, target.token, 2, tokens).saveToCache())
-            assertTrue(IncrementalDownload.start(IncrementalRequest(target) {
-                listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token)))
-            }) { _, _, _, _, _ -> error("Unexpected network request") })
+            assertTrue(
+                IncrementalDownload.start(
+                    IncrementalRequest(target) {
+                        listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token)))
+                    },
+                ) { _, _, _, _, _ -> error("Unexpected network request") },
+            )
             val status = awaitPreview(target)
             assertEquals(2, status.preview?.planned)
             val existing = targetDir / perFilename(0, "png")
