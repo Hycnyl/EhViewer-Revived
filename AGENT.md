@@ -100,3 +100,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 
 - 1.17.40 / 180115 源码 `4a1c25cfa8bc36c6fc0daa0226b9b541450b20bf` 已通过 GND、预览授权与匹配 JVM/Compose 测试和 API 35 离线复制、确认后文件复查、原生 CBZ、SAF 及续传验收。正式构建已触发，完成后使用现有 Secrets 签名并走发布验证。[专项结果](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48633359390)
 - 正式构建通过 Release Kotlin、依赖和格式检查，正在用离线用例重新生成 Baseline 与 Startup Profile。完成后核对五种未签名 APK 的 Artifact 来源和摘要。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48635589124)
+- 离线 Baseline/Startup Profile 已生成并通过两套阅读器覆盖校验，正式 APK 正在按五种架构组装。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48635589124)
