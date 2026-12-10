@@ -16,7 +16,6 @@ import com.hippo.ehviewer.spider.hasIncrementalLoosePage
 import com.hippo.ehviewer.spider.indexDownloadPages
 import com.hippo.ehviewer.spider.localCandidate
 import com.hippo.ehviewer.spider.perFilename
-import com.hippo.ehviewer.spider.recoverDownloadPageCopies
 import com.hippo.ehviewer.spider.rescueMarkerName
 import com.hippo.ehviewer.spider.withIncrementalArchive
 import com.hippo.ehviewer.spider.withIncrementalCachedPage
@@ -52,36 +51,67 @@ internal fun indexReuseCandidates(
     return byFingerprint.mapValues { (_, candidates) -> candidates.sortedWith(compareBy({ it.image.storage }, { it.gid }, { it.image.page.index })) }
 }
 
+internal data class IncrementalReusePlan(
+    val target: SpiderInfo,
+    val existing: Set<Int>,
+    val matches: Map<String, List<Int>>,
+    val candidates: Map<String, List<IncrementalCandidate>>,
+) {
+    val matchCount get() = matches.values.sumOf { it.size }
+    val sourceIds get() = candidates.values.flatten().mapTo(mutableSetOf()) { it.gid }
+
+    fun countWithout(excluded: Set<Long>): Int = matches.entries.sumOf { (token, pages) ->
+        if (candidates.getValue(token).any { it.gid !in excluded }) pages.size else 0
+    }
+}
+
+internal fun findIncrementalTargetPages(target: SpiderInfo, directory: Path?, temporary: Path?, checkpoint: () -> Unit): Set<Int> {
+    val total = target.authoritativePages
+    val targetFiles = indexDownloadPages(target.gid, directory, temporary, null, checkpoint)
+    val existing = targetFiles.pages.asSequence().filter { it.page.index in 0 until total && hasIncrementalLoosePage(it) }
+        .mapTo(mutableSetOf()) { it.page.index }
+    for (index in 0 until total) {
+        checkpoint()
+        if (index !in existing && hasIncrementalCachedPage(target.gid, index)) existing += index
+    }
+    return existing
+}
+
+/** Preview only reads local files and cache entries. It needs no destination or work lease. */
+internal fun buildReusePlan(
+    target: SpiderInfo,
+    existing: Set<Int>,
+    books: List<IncrementalBook>,
+    cacheAvailable: (Long, Int) -> Boolean,
+    approvedPages: Map<String, List<Int>>? = null,
+): IncrementalReusePlan {
+    val matches = if (approvedPages == null) {
+        target.pTokenMap.entries.filter { (index, _) -> index in 0 until target.authoritativePages && index !in existing }
+            .groupBy({ it.value }, { it.key })
+    } else {
+        approvedPages.mapValues { (token, pages) ->
+            pages.filter { it !in existing && target.pTokenMap[it] == token }
+        }.filterValues { it.isNotEmpty() }
+    }
+    val candidates = indexReuseCandidates(books, matches.keys, cacheAvailable)
+    return IncrementalReusePlan(target, existing, matches.filterKeys(candidates::containsKey), candidates)
+}
+
 internal data class IncrementalCopyResult(val reused: Int, val existing: Int, val total: Int) {
     val remaining get() = total - existing - reused
 }
 
 /** Each destination is committed independently. A failed candidate leaves the next one eligible. */
-internal fun reuseIncrementalPages(
-    target: SpiderInfo,
-    directory: Path,
-    temporary: Path?,
+internal fun executeReusePlan(
+    plan: IncrementalReusePlan,
     output: Path,
     books: List<IncrementalBook>,
     checkpoint: () -> Unit,
     validateTarget: () -> Unit,
     progress: (Int, Int) -> Unit,
 ): IncrementalCopyResult {
-    for (dir in listOfNotNull(directory, temporary).distinct()) recoverDownloadPageCopies(dir, checkpoint)
-    val targetFiles = indexDownloadPages(target.gid, directory, temporary, null, checkpoint)
-    val existing = targetFiles.pages.asSequence().filter { it.page.index in 0 until target.authoritativePages && hasIncrementalLoosePage(it) }
-        .mapTo(mutableSetOf()) { it.page.index }
-    val matches = target.pTokenMap.entries.filter { (index, _) ->
-        checkpoint()
-        index in 0 until target.authoritativePages && index !in existing
-    }.filterNot { (index, _) ->
-        hasIncrementalCachedPage(target.gid, index).also { if (it) existing += index }
-    }.groupBy({ it.value }, { it.key })
-    val candidates = indexReuseCandidates(books, matches.keys) { gid, index ->
-        checkpoint()
-        hasIncrementalCachedPage(gid, index)
-    }
-    val planned = candidates.keys.sumOf { matches.getValue(it).size }
+    val (target, existing, matches, candidates) = plan
+    val planned = plan.matchCount
     logcat("IncrementalDownload", LogPriority.DEBUG) { "gid=${target.gid} pTokenMatches=$planned fingerprints=${candidates.size}" }
     val copied = mutableSetOf<Int>()
     progress(0, planned)

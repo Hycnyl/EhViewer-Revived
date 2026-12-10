@@ -42,14 +42,13 @@ import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
 import com.ehviewer.core.model.GalleryDetail
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.client.data.GalleryVersionData
 import com.hippo.ehviewer.client.data.GalleryVersionLoadStrategy
 import com.hippo.ehviewer.client.data.GalleryVersionLoader
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.data.GalleryVersionSeed
-import com.hippo.ehviewer.client.data.relatedVersionRefs
 import com.hippo.ehviewer.client.parser.GalleryDetailUrlParser
 import com.hippo.ehviewer.client.thumbUrl
 import com.hippo.ehviewer.util.addTextToClipboard
@@ -62,12 +61,15 @@ internal fun GalleryVersionRef.galleryUrl(): String? = if (canRequest) EhUrl.get
 @Composable
 context(_: Context)
 fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> Unit, onNavigate: (String) -> Unit) {
-    val loader = remember(detail.gid, detail.token) {
-        GalleryVersionLoader(GalleryVersionSeed.from(detail), fetch = { refs ->
-            EhEngine.getGalleryVersionMetadata(refs, GalleryVersionRef(detail.gid, detail.token).galleryUrl())
-        }, strategy = GalleryVersionLoadStrategy.fromPreference(Settings.galleryVersionLoadStrategy.value), fetchCandidates = { ref ->
-            EhEngine.getGalleryVersionCandidates(ref, GalleryVersionRef(detail.gid, detail.token).galleryUrl())
-        })
+    val seed = remember(detail.gid, detail.token) { GalleryVersionSeed.from(detail) }
+    val versionData = remember(seed) { GalleryVersionData(seed, seed.viewed.ref.galleryUrl()) }
+    val loader = remember(versionData) {
+        GalleryVersionLoader(
+            seed,
+            fetch = versionData::metadata,
+            strategy = GalleryVersionLoadStrategy.fromPreference(Settings.galleryVersionLoadStrategy.value),
+            fetchCandidates = versionData::gnd,
+        )
     }
     val chain by loader.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -95,11 +97,7 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
         addTextToClipboard(text, true)
     }
     fun copyField(field: GalleryInfoField) = copyValue(field.value.raw, field.isGalleryLink)
-    val incremental = incrementalVersionActions(detail, chain.nodes.values.map { it.ref }) { target ->
-        if (!loader.state.value.traceComplete) loader.expand(retry = loader.state.value.expansionAttempted)
-        val resolved = loader.state.value
-        if (resolved.hasCycle) emptyList() else relatedVersionRefs(resolved.nodes, target).mapNotNull { resolved.nodes[it.gid] }
-    }
+    val incremental = incrementalVersionActions(detail, versionData::incrementalCandidates)
     val visibleNodes = chain.visibleNodes(expanded)
     val versionColumnWidth = rememberGalleryVersionColumnWidth(visibleNodes.mapNotNull { it.posted }.maxByOrNull(String::length))
     LazyColumn(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues() + PaddingValues(12.dp), overscrollEffect = null) {

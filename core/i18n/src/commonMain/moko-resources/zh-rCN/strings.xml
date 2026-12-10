@@ -916,7 +916,6 @@
     <string name="combined_error_temp">临时标签无法按命名空间搜索。</string>
     <string name="combined_delete">删除搜索组合「%1$s」？</string>
     <string name="incremental_download">增量下载</string>
-    <string name="incremental_confirm">复用本地版本中的相同图片并下载剩余页面。所有来源画廊都会保留。</string>
     <string name="incremental_source_row">%1$s · %2$s</string>
     <string name="incremental_pause_sources">暂停相关下载以复用已保存的页面</string>
     <string name="incremental_normal">普通下载</string>
@@ -928,7 +927,16 @@
     <string name="incremental_cancelled">已取消准备，保留已复制的 %1$d 张图片。</string>
     <string name="incremental_busy">画廊正在使用。请暂停下载或退出阅读器后重试。</string>
     <string name="incremental_failed">准备已停止，已保存的页面可用于续传。</string>
-    <string name="incremental_close">关闭</string>
     <string name="incremental_run_in_background">后台运行</string>
     <string name="incremental_preparing">正在准备下载</string>
+    <string name="incremental_step_prepare">准备</string>
+    <string name="incremental_step_preview">预览</string>
+    <string name="incremental_step_execute">执行</string>
+    <string name="incremental_continue">继续</string>
+    <string name="incremental_preview_existing">已有</string>
+    <string name="incremental_preview_reuse">复用</string>
+    <string name="incremental_preview_remaining">待下载</string>
+    <string name="incremental_no_source">未发现可用的本地版本。</string>
+    <string name="incremental_rechecking">正在复查复用计划…</string>
+    <string name="incremental_task_busy">已有增量下载任务在运行。</string>
 </resources>

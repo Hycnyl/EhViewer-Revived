@@ -24,6 +24,7 @@ import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.IncrementalDownload
 import com.hippo.ehviewer.download.IncrementalPhase
 import com.hippo.ehviewer.download.IncrementalRequest
+import com.hippo.ehviewer.download.IncrementalStatus
 import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.download.tempDownloadDir
 import com.hippo.ehviewer.jni.archiveFdBatch
@@ -81,6 +82,107 @@ class IncrementalDownloadTest {
         return path
     }
 
+private fun selectDownloadFormat(cbz: Boolean) {
+        Settings.withMutableSnapshot { it[Settings.saveAsCbz] = cbz }
+        assertEquals(cbz, Settings.snapshot()[Settings.saveAsCbz])
+    }
+
+    private suspend fun awaitPreview(target: BaseGalleryInfo): IncrementalStatus = withTimeout(25_000) {
+        val status = IncrementalDownload.state.first { it != null && it.target.gid == target.gid && (it.phase == IncrementalPhase.Review || !it.active) }
+        checkNotNull(status).also { assertEquals(IncrementalPhase.Review, it.phase) }
+    }
+
+    private suspend fun approvePreview(target: BaseGalleryInfo) {
+        assertTrue(IncrementalDownload.approve(awaitPreview(target), label = null, pauseSources = false))
+    }
+
+    @Test
+    fun cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched() = runBlocking(Dispatchers.IO) {
+        val source = gallery("Unchanged source", 2)
+        val target = gallery("Unregistered preview", 2)
+        val root = downloadLocation
+        val (_, targetDir) = DownloadManager.inspectIncrementalTarget(target, root)
+        val sourceDir = register(source)
+        val sourceImage = sourceDir / perFilename(0, "png")
+        val bytes = png(71)
+        val token = "1212121212"
+        val sidecar = sourceDir / SpiderQueen.SPIDER_INFO_FILENAME
+        try {
+            sourceImage.write { write(bytes) }
+            val request = IncrementalRequest(target) {
+                listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token), pages = source.pages))
+            }
+            assertTrue(IncrementalDownload.start(request) { gid, key, _, _, _ ->
+                SpiderInfoFetch(SpiderInfo(gid, key, 2, mutableMapOf(0 to token, 1 to "5555555555")))
+            })
+            val status = awaitPreview(target)
+            val preview = checkNotNull(status.preview)
+            assertEquals(2, preview.total)
+            assertEquals(0, preview.existing)
+            assertEquals(1, preview.planned)
+            assertEquals(listOf(source.gid), preview.sources.map { it.ref.gid })
+            assertFalse(DownloadManager.containDownloadInfo(target.gid))
+            assertFalse(targetDir.exists())
+            assertFalse(sidecar.exists())
+
+            IncrementalDownload.cancel(status)
+            IncrementalDownload.awaitCompletion()
+            assertEquals(IncrementalPhase.Cancelled, IncrementalDownload.state.value?.phase)
+            assertFalse(DownloadManager.containDownloadInfo(target.gid))
+            assertFalse(targetDir.exists())
+            assertFalse(sidecar.exists())
+            assertArrayEquals(bytes, sourceImage.withRescueInput { it.readBytes() })
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+        }
+    }
+
+    @Test
+    fun continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages() = runBlocking(Dispatchers.IO) {
+        val previous = Settings.saveAsCbz.value
+        selectDownloadFormat(false)
+        val source = gallery("Reusable source", 2)
+        val target = gallery("Already resumed target", 2)
+        val sourceDir = register(source)
+        val targetDir = register(target)
+        val original = listOf(png(72), png(73))
+        val retained = png(74)
+        val tokens = mutableMapOf(0 to "1111111111", 1 to "2222222222")
+        try {
+            original.forEachIndexed { index, bytes -> (sourceDir / perFilename(index, "png")).write { write(bytes) } }
+            SpiderInfo(source.gid, source.token, 2, tokens.toMutableMap()).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            assertTrue(SpiderInfo(target.gid, target.token, 2, tokens).saveToCache())
+            assertTrue(IncrementalDownload.start(IncrementalRequest(target) {
+                listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token)))
+            }) { _, _, _, _, _ -> error("Unexpected network request") })
+            val status = awaitPreview(target)
+            assertEquals(2, status.preview?.planned)
+            val existing = targetDir / perFilename(0, "png")
+            existing.write { write(retained) }
+            assertTrue(IncrementalDownload.approve(status, label = null, pauseSources = false))
+            IncrementalDownload.awaitCompletion()
+
+            val result = checkNotNull(IncrementalDownload.state.value)
+            assertEquals(IncrementalPhase.Queued, result.phase)
+            assertEquals(1, result.reused)
+            assertEquals(0, result.remaining)
+            assertArrayEquals(retained, existing.withRescueInput { it.readBytes() })
+            assertArrayEquals(original[1], (targetDir / perFilename(1, "png")).withRescueInput { it.readBytes() })
+            withTimeout(25_000) {
+                while (DownloadManager.getDownloadState(target.gid) != DownloadInfo.STATE_FINISH) delay(100)
+            }
+            SpiderQueen.awaitRetired(target.gid)
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+            DownloadManager.deleteDownload(target.gid, deleteFiles = true)
+            selectDownloadFormat(previous)
+        }
+    }
+
     @Test
     fun reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats() = runBlocking(Dispatchers.IO) {
         val previous = Settings.saveAsCbz.value
@@ -120,13 +222,12 @@ class IncrementalDownloadTest {
             val records = listOf(loose, archive).map { DownloadManager.getDownloadInfo(it.gid) }
             for ((idx, target) in targets.withIndex()) {
                 val asCbz = idx == 1
-                Settings.saveAsCbz.value = asCbz
-                Settings.saveAsCbz.valueFlow().first { it == asCbz }
+                selectDownloadFormat(asCbz)
                 val dir = targetDirs[idx]
                 dir.toFile().resolve(perFilename(0, "png")).writeBytes(keep)
                 val desired = mutableMapOf(0 to preserved, 1 to c, 2 to a, 3 to d, 4 to b, 5 to a)
                 assertTrue(SpiderInfo(target.gid, target.token, 6, desired).saveToCache())
-                val request = IncrementalRequest(target, null, false) {
+                val request = IncrementalRequest(target) {
                     listOf(loose, archive).map { GalleryVersionNode(GalleryVersionRef(it.gid, it.token), pages = it.pages) }
                 }
                 assertTrue(
@@ -135,6 +236,7 @@ class IncrementalDownloadTest {
                         SpiderInfoFetch(SpiderInfo(gid, token, 6, mutableMapOf(4 to c)))
                     },
                 )
+                approvePreview(target)
                 IncrementalDownload.awaitCompletion()
                 val result = IncrementalDownload.state.value
                 assertEquals(IncrementalPhase.Queued, result?.phase)
@@ -167,7 +269,7 @@ class IncrementalDownloadTest {
                 DownloadManager.deleteDownload(book.gid, deleteFiles = true)
             }
             imageCache.remove(getImageKey(loose.gid, 4))
-            Settings.saveAsCbz.value = previous
+            selectDownloadFormat(previous)
         }
     }
 
@@ -220,15 +322,15 @@ class IncrementalDownloadTest {
 
             for ((index, target) in targets.withIndex()) {
                 val asCbz = index == 1
-                Settings.saveAsCbz.value = asCbz
-                Settings.saveAsCbz.valueFlow().first { it == asCbz }
+                selectDownloadFormat(asCbz)
                 val dir = register(target)
                 val tokens = mutableMapOf(0 to b, 1 to a, 2 to a)
                 assertTrue(SpiderInfo(target.gid, target.token, target.pages, tokens).saveToCache())
-                val request = IncrementalRequest(target, null, false) {
+                val request = IncrementalRequest(target) {
                     listOf(GalleryVersionNode(GalleryVersionRef(book.gid, book.token), pages = book.pages))
                 }
                 assertTrue(IncrementalDownload.start(request) { _, _, _, _, _ -> throw AssertionError("The fixture already has all available pTokens") })
+                approvePreview(target)
                 IncrementalDownload.awaitCompletion()
                 val state = IncrementalDownload.state.value
                 assertEquals(IncrementalPhase.Queued, state?.phase)
@@ -257,7 +359,7 @@ class IncrementalDownloadTest {
             for (gallery in listOf(book) + targets) {
                 DownloadManager.deleteDownload(gallery.gid, deleteFiles = true)
             }
-            Settings.saveAsCbz.value = previousFormat
+            selectDownloadFormat(previousFormat)
             if (pipeSource) {
                 selectDownloadRoot(previousLocation)
                 resolver.call(authority, "reset", null, null)
@@ -355,8 +457,7 @@ class IncrementalDownloadTest {
         resolver.call(authority, "reset", null, null)
         selectDownloadRoot(root)
         try {
-            Settings.saveAsCbz.value = false
-            Settings.saveAsCbz.valueFlow().first { !it }
+            selectDownloadFormat(false)
             val sourceDir = register(source)
             val archive = sourceDir / "${source.gid}.cbz"
             writeNativeCbz(archive, *archived.mapIndexed { page, bytes -> perFilename(page, "png") to bytes }.toTypedArray())
@@ -384,10 +485,11 @@ class IncrementalDownloadTest {
             page(4).write { write(byteArrayOf(1)) }
             journal(4, preserved, verifiedStage)
             assertTrue(SpiderInfo(target.gid, target.token, target.pages, tokens.toMutableMap()).saveToCache())
-            val request = IncrementalRequest(target, null, false) {
+            val request = IncrementalRequest(target) {
                 listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token), pages = source.pages))
             }
             assertTrue(IncrementalDownload.start(request) { _, _, _, _, _ -> error("Unexpected metadata fetch") })
+            approvePreview(target)
             IncrementalDownload.awaitCompletion()
             val result = checkNotNull(IncrementalDownload.state.value)
             assertEquals(IncrementalPhase.Queued, result.phase)
@@ -410,7 +512,7 @@ class IncrementalDownloadTest {
             IncrementalDownload.awaitCompletion()
             for (item in listOf(source, target)) DownloadManager.deleteDownload(item.gid, deleteFiles = true)
             selectDownloadRoot(previousRoot)
-            Settings.saveAsCbz.value = previousFormat
+            selectDownloadFormat(previousFormat)
             resolver.call(authority, "reset", null, null)
         }
     }
@@ -427,8 +529,7 @@ class IncrementalDownloadTest {
         val unknownPage = directory / perFilename(2, "png")
         val unknownMarker = directory / rescueMarkerName(unknownPage.name)
         try {
-            Settings.saveAsCbz.value = false
-            Settings.saveAsCbz.valueFlow().first { !it }
+            selectDownloadFormat(false)
             (directory / perFilename(0, "png")).write { write(retained) }
             page.write { write(byteArrayOf(1, 2)) }
             marker.write { write(page.name.encodeToByteArray()) }
@@ -446,7 +547,7 @@ class IncrementalDownloadTest {
             assertArrayEquals(retained, unknownPage.withRescueInput { it.readBytes() })
             assertTrue(unknownMarker.exists())
         } finally {
-            Settings.saveAsCbz.value = previousFormat
+            selectDownloadFormat(previousFormat)
             DownloadManager.deleteDownload(book.gid, deleteFiles = true)
         }
     }

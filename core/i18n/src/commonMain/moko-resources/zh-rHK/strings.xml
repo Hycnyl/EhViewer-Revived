@@ -779,7 +779,6 @@
     <string name="spider_info_refresh_storage">無法儲存 .ehviewer</string>
     <string name="spider_info_refresh_cache">已儲存 .ehviewer，快取更新失敗。</string>
     <string name="incremental_download">增量下載</string>
-    <string name="incremental_confirm">重用本機版本中的相同圖片並下載其餘頁面。所有來源畫廊都會保留。</string>
     <string name="incremental_source_row">%1$s · %2$s</string>
     <string name="incremental_pause_sources">暫停相關下載以重用已儲存的頁面</string>
     <string name="incremental_normal">一般下載</string>
@@ -791,7 +790,16 @@
     <string name="incremental_cancelled">已取消準備，保留已複製的 %1$d 張圖片。</string>
     <string name="incremental_busy">畫廊使用中。請暫停下載或關閉閱讀器後再試。</string>
     <string name="incremental_failed">準備已停止，已儲存的頁面可用於續傳。</string>
-    <string name="incremental_close">關閉</string>
     <string name="incremental_run_in_background">背景執行</string>
     <string name="incremental_preparing">正在準備下載</string>
+    <string name="incremental_step_prepare">準備</string>
+    <string name="incremental_step_preview">預覽</string>
+    <string name="incremental_step_execute">執行</string>
+    <string name="incremental_continue">繼續</string>
+    <string name="incremental_preview_existing">已有</string>
+    <string name="incremental_preview_reuse">重用</string>
+    <string name="incremental_preview_remaining">待下載</string>
+    <string name="incremental_no_source">找不到可用的本機版本。</string>
+    <string name="incremental_rechecking">正在覆核重用計劃…</string>
+    <string name="incremental_task_busy">已有增量下載工作在執行。</string>
 </resources>

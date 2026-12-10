@@ -140,14 +140,19 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     internal suspend fun <T> withIncrementalSources(gids: Collection<Long>, action: suspend (Set<Long>) -> T): T = galleryWorkGate.withAvailableExports(gids, ::isGalleryIdle, action)
 
-    internal suspend fun pauseIncrementalSources(gids: Set<Long>) {
-        queueRequestMutex.withLock {
-            val selected = gids.filter { getDownloadState(it).isQueuedDownload }
-            mutex.withLock { stopRangeDownloadInternal(selected.toLongArray()) }
-            selected.mapNotNull(mAllInfoMap::get).forEach { mutableNotifyFlow.emit(it) }
+    internal suspend fun pauseIncrementalSources(authorized: Set<GalleryVersionRef>) {
+        if (authorized.isEmpty()) return
+        val paused = queueRequestMutex.withLock {
+            val selected = mutex.withLock {
+                authorized.mapNotNull { ref ->
+                    mAllInfoMap[ref.gid]?.takeIf { it.token == ref.token && it.state.isQueuedDownload }
+                }.also { items -> stopRangeDownloadInternal(items.map { it.gid }.toLongArray()) }
+            }
+            selected.forEach { mutableNotifyFlow.emit(it) }
             if (selected.isNotEmpty()) ensureDownload()
+            selected
         }
-        gids.sorted().forEach { SpiderQueen.awaitRetired(it) }
+        paused.forEach { SpiderQueen.awaitRetired(it.gid) }
     }
 
     internal suspend fun incrementalSource(ref: GalleryVersionRef, root: Path): DownloadInfo? = sortMutex.withLock {
@@ -163,26 +168,40 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         }
     }
 
-    internal suspend fun registerIncrementalTarget(info: BaseGalleryInfo, label: String?, root: Path): DownloadInfo {
+    internal suspend fun inspectIncrementalTarget(info: BaseGalleryInfo, root: Path): Pair<DownloadInfo?, Path> = sortMutex.withLock {
+        incrementalTargetLocation(info, root)
+    }
+
+    private suspend fun incrementalTargetLocation(info: BaseGalleryInfo, root: Path): Pair<DownloadInfo?, Path> {
+        check(root == downloadLocation && root.isDirectory)
+        val existing = mAllInfoMap[info.gid]
+        check(existing == null || (existing.token == info.token && existing.state != DownloadInfo.STATE_FINISH && existing.archiveFile == null))
+        val name = EhDB.getDownloadDirname(info.gid) ?: FileUtils.sanitizeFilename("${info.gid}-${EhUtils.getSuitableTitle(info)}")
+        val directory = root / name
+        check(directory.parent == root && directory.name == name && !EhDB.directoryOwnedByAnotherDownload(name, info.gid))
+        check(existing?.dirname == null || existing.dirname == name)
+        if (directory.exists()) {
+            check(directory.isDirectory)
+            val local = readDirectoryIdentity(directory)
+            val hasIdentityFile = directory.find(SPIDER_INFO_FILENAME) != null || directory.find(COMIC_INFO_FILE) != null
+            check((local?.gid == info.gid && local.token == info.token) || (existing != null && !hasIdentityFile))
+        }
+        return existing to directory
+    }
+
+    internal suspend fun registerIncrementalTarget(
+        info: BaseGalleryInfo,
+        label: String?,
+        root: Path,
+        expected: Pair<DownloadInfo?, Path>,
+    ): DownloadInfo {
         val entry = sortMutex.withLock {
-            check(root == downloadLocation && root.isDirectory)
-            val existing = mAllInfoMap[info.gid]
-            check(existing == null || (existing.token == info.token && existing.state != DownloadInfo.STATE_FINISH && existing.archiveFile == null))
-            val mapped = EhDB.getDownloadDirname(info.gid)
-            val name = mapped ?: FileUtils.sanitizeFilename("${info.gid}-${EhUtils.getSuitableTitle(info)}")
-            val directory = root / name
-            check(directory.parent == root && directory.name == name && !EhDB.directoryOwnedByAnotherDownload(name, info.gid))
-            check(existing?.dirname == null || existing.dirname == name)
-            if (directory.exists()) {
-                check(directory.isDirectory)
-                val local = readDirectoryIdentity(directory)
-                val hasIdentityFile = directory.find(SPIDER_INFO_FILENAME) != null || directory.find(COMIC_INFO_FILE) != null
-                check((local?.gid == info.gid && local.token == info.token) || (existing != null && !hasIdentityFile))
-            } else {
-                directory.mkdirs()
-            }
+            val (existing, directory) = incrementalTargetLocation(info, root)
+            check(existing === expected.first && directory == expected.second)
+            val name = directory.name
+            if (!directory.isDirectory) directory.mkdirs()
             if (existing != null) {
-                if (mapped == null) EhDB.putDownloadDirname(info.gid, name)
+                if (existing.dirname != name || EhDB.getDownloadDirname(info.gid) == null) EhDB.putDownloadDirname(info.gid, name)
                 existing.dirname = name
                 existing
             } else {

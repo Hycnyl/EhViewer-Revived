@@ -21,7 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -38,6 +40,8 @@ import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.parser.Limits
 import com.hippo.ehviewer.download.IncrementalPhase
+import com.hippo.ehviewer.download.IncrementalPreview
+import com.hippo.ehviewer.download.IncrementalSourcePreview
 import com.hippo.ehviewer.download.IncrementalStatus
 import com.hippo.ehviewer.ui.GalleryVersionTimelineNode
 import com.hippo.ehviewer.ui.IncrementalProgressDialog
@@ -153,6 +157,42 @@ class GalleryDialogUiTest {
         }
         compose.onNodeWithContentDescription("Incremental download").performClick()
         compose.runOnIdle { assertEquals(1, attempts) }
+    }
+
+    @Test
+    fun incrementalPreviewShowsThreeStepsAndContinuesOnlyAfterPauseAuthorization() {
+        val gallery = BaseGalleryInfo(1234L, "abcdef1234", title = "Target version")
+        val source = IncrementalSourcePreview(GalleryVersionRef(1235L, "0123456789"), "Local version", DownloadInfo.STATE_DOWNLOAD)
+        var authorization: Boolean? = null
+        compose.setContent {
+            MaterialTheme {
+                var phase by remember { mutableStateOf(IncrementalPhase.Review) }
+                IncrementalProgressDialog(
+                    IncrementalStatus(gallery, phase = phase, preview = IncrementalPreview(listOf(source), 2, 3, 0, 8), reused = 1, planned = 3),
+                    dismiss = {},
+                    galleryTitle = "Target version",
+                    cancel = {},
+                    continueDownload = { pause ->
+                        authorization = pause
+                        phase = IncrementalPhase.Copying
+                    },
+                    normalDownload = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Prepare").assertExists()
+        compose.onNodeWithText("Preview").assertIsSelected()
+        compose.onNodeWithText("Continue").assertIsNotEnabled()
+        compose.onNodeWithText("Already here").assertExists()
+        compose.onNodeWithText("To download").assertExists()
+        compose.onNodeWithText("Local version", substring = true).assertExists()
+        compose.onNodeWithText("Pause related downloads to reuse their saved pages").performClick()
+        compose.runOnIdle { assertNull(authorization) }
+        compose.onNodeWithText("Continue").performClick()
+        compose.onNodeWithText("Execute").assertIsSelected()
+        compose.onNodeWithText("Reusing images 1/3").assertExists()
+        compose.runOnIdle { assertEquals(true, authorization) }
     }
 
     @Test

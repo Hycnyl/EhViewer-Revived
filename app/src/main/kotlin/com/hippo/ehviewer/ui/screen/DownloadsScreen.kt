@@ -125,7 +125,7 @@ import com.hippo.ehviewer.download.DownloadsFilterMode
 import com.hippo.ehviewer.download.IncrementalDownload
 import com.hippo.ehviewer.download.SortMode
 import com.hippo.ehviewer.ui.DrawerHandle
-import com.hippo.ehviewer.ui.IncrementalProgressDialog
+import com.hippo.ehviewer.ui.IncrementalTaskDialog
 import com.hippo.ehviewer.ui.Screen
 import com.hippo.ehviewer.ui.confirmRemoveDownloadRange
 import com.hippo.ehviewer.ui.main.DownloadCard
@@ -133,7 +133,6 @@ import com.hippo.ehviewer.ui.main.GalleryInfoGridItem
 import com.hippo.ehviewer.ui.main.GalleryViewToggle
 import com.hippo.ehviewer.ui.navToReader
 import com.hippo.ehviewer.ui.showMoveDownloadLabelList
-import com.hippo.ehviewer.ui.startNormalVersionDownload
 import com.hippo.ehviewer.ui.tools.DialogState
 import com.hippo.ehviewer.ui.tools.awaitConfirmationOrCancel
 import com.hippo.ehviewer.ui.tools.awaitInputText
@@ -166,17 +165,8 @@ fun AnimatedVisibilityScope.DownloadsScreen(navigator: DestinationsNavigator) = 
     val incremental by IncrementalDownload.state.collectAsState()
     val preparingGid = incremental?.takeIf { it.active }?.target?.gid
     var showPreparation by remember { mutableStateOf(false) }
-    val downloadContext = contextOf<Context>()
-    val downloadDialogs = contextOf<DialogState>()
     incremental?.takeIf { showPreparation }?.let { status ->
-        IncrementalProgressDialog(
-            status,
-            dismiss = { showPreparation = false },
-            normalDownload = {
-                showPreparation = false
-                launch { startNormalVersionDownload(downloadContext, downloadDialogs, status.target) }
-            },
-        )
+        IncrementalTaskDialog(status) { showPreparation = false }
     }
 
     var fabExpanded by remember { mutableStateOf(false) }
