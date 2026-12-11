@@ -8,6 +8,7 @@ import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.files.SystemFileSystem
+import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.openFileDescriptor
 import com.ehviewer.core.files.toOkioPath
@@ -18,6 +19,8 @@ import com.hippo.ehviewer.EhApplication.Companion.imageCache
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
+import com.hippo.ehviewer.client.data.IncrementalDiscovery
+import com.hippo.ehviewer.client.data.IncrementalDiscoveryIssue
 import com.hippo.ehviewer.client.getImageKey
 import com.hippo.ehviewer.coil.edit
 import com.hippo.ehviewer.download.DownloadManager
@@ -96,6 +99,182 @@ class IncrementalDownloadTest {
         assertTrue(IncrementalDownload.approve(awaitPreview(target), label = null, pauseSources = false))
     }
 
+    private fun discovery(vararg sources: BaseGalleryInfo) = IncrementalDiscovery(
+        sources.map { GalleryVersionNode(GalleryVersionRef(it.gid, it.token), pages = it.pages) },
+    )
+
+    private fun request(target: BaseGalleryInfo, vararg sources: BaseGalleryInfo) = IncrementalRequest(target) { discovery(*sources) }
+
+    private suspend fun awaitPhase(target: BaseGalleryInfo, phase: IncrementalPhase, after: Int = -1): IncrementalStatus = withTimeout(25_000) {
+        checkNotNull(IncrementalDownload.state.first { it != null && it.target.gid == target.gid && it.phase == phase && it.decisionId > after })
+    }
+
+    @Test
+    fun retriesDiscoveryAndPreviewsAConfirmedZeroMatch() = runBlocking(Dispatchers.IO) {
+        val source = gallery("Different fingerprints", 2)
+        val target = gallery("Zero matches", 2)
+        val sourceDir = register(source)
+        val (_, targetDir) = DownloadManager.inspectIncrementalTarget(target, downloadLocation)
+        var discoveryCalls = 0
+        try {
+            (sourceDir / perFilename(0, "png")).write { write(png(91)) }
+            SpiderInfo(source.gid, source.token, 2, mutableMapOf(0 to "1111111111", 1 to "2222222222")).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            assertTrue(SpiderInfo(target.gid, target.token, 2, mutableMapOf(0 to "3333333333", 1 to "4444444444")).saveToCache())
+            val request = IncrementalRequest(target) {
+                if (++discoveryCalls == 1) IncrementalDiscovery(issue = IncrementalDiscoveryIssue.Gnd) else discovery(source)
+            }
+            assertTrue(IncrementalDownload.start(request) { _, _, _, _, _ -> error("Unexpected fingerprint request") })
+            val failed = awaitPhase(target, IncrementalPhase.DiscoveryFailed)
+            assertEquals(IncrementalDiscoveryIssue.Gnd, failed.discoveryIssue)
+            assertTrue(IncrementalDownload.retry(failed))
+
+            val status = awaitPreview(target)
+            val preview = checkNotNull(status.preview)
+            assertEquals(2, preview.total)
+            assertEquals(0, preview.estimate(pauseSources = false).reuse)
+            assertEquals(2, preview.estimate(pauseSources = false).download)
+            assertFalse(IncrementalDownload.approve(status, label = null, pauseSources = true))
+            assertTrue(IncrementalDownload.downloadNormally(status))
+            IncrementalDownload.awaitCompletion()
+            assertEquals(IncrementalPhase.OrdinaryDownload, IncrementalDownload.state.value?.phase)
+            assertEquals(2, discoveryCalls)
+            assertFalse(targetDir.exists())
+            assertFalse(DownloadManager.containDownloadInfo(target.gid))
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+        }
+    }
+
+    @Test
+    fun missingFingerprintsCanRetryAnalysisWithoutRepeatingDiscovery() = runBlocking(Dispatchers.IO) {
+        val source = gallery("Known source", 2)
+        val target = gallery("Partial fingerprints", 2)
+        val sourceDir = register(source)
+        var discoveryCalls = 0
+        var metadataCalls = 0
+        try {
+            (sourceDir / perFilename(0, "png")).write { write(png(92)) }
+            SpiderInfo(source.gid, source.token, 2, mutableMapOf(0 to "1111111111", 1 to "2222222222")).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            val request = IncrementalRequest(target) {
+                discoveryCalls++
+                discovery(source)
+            }
+            assertTrue(
+                IncrementalDownload.start(request) { gid, key, _, _, _ ->
+                    assertEquals(target.gid, gid)
+                    val tokens = mutableMapOf(0 to "3333333333")
+                    if (++metadataCalls > 1) tokens[1] = "1111111111"
+                    SpiderInfoFetch(SpiderInfo(gid, key, 2, tokens))
+                },
+            )
+            val failed = awaitPhase(target, IncrementalPhase.AnalysisFailed)
+            assertFalse(DownloadManager.containDownloadInfo(target.gid))
+            assertTrue(IncrementalDownload.retry(failed))
+            val status = awaitPreview(target)
+            val preview = checkNotNull(status.preview)
+            assertEquals(1, preview.planned)
+            assertFalse(preview.incompleteAnalysis)
+            assertEquals(1, discoveryCalls)
+            assertEquals(2, metadataCalls)
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+        }
+    }
+
+    @Test
+    fun missingSourcePagesRequireARevisedPreviewBeforeRegistration() = runBlocking(Dispatchers.IO) {
+        val source = gallery("Disappearing images", 5)
+        val target = gallery("Revised plan", 5)
+        val sourceDir = register(source)
+        val (_, targetDir) = DownloadManager.inspectIncrementalTarget(target, downloadLocation)
+        try {
+            val tokens = (0 until 5).associateWith { "%010x".format(it + 1) }
+            for (page in tokens.keys) (sourceDir / perFilename(page, "png")).write { write(png(93 + page)) }
+            SpiderInfo(source.gid, source.token, 5, tokens.toMutableMap()).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            assertTrue(SpiderInfo(target.gid, target.token, 5, tokens.toMutableMap()).saveToCache())
+            assertTrue(IncrementalDownload.start(request(target, source)) { _, _, _, _, _ -> error("Unexpected metadata request") })
+            val original = awaitPreview(target)
+            assertEquals(5, original.preview?.planned)
+            for (page in 2 until 5) (sourceDir / perFilename(page, "png")).delete()
+
+            assertTrue(IncrementalDownload.approve(original, label = null, pauseSources = false))
+            val revised = awaitPhase(target, IncrementalPhase.Review, original.decisionId)
+            val preview = checkNotNull(revised.preview)
+            assertTrue(preview.planChanged)
+            assertEquals(2, preview.planned)
+            assertEquals(3, preview.estimate(false).download)
+            assertFalse(IncrementalDownload.approve(original, label = null, pauseSources = false))
+            assertFalse(DownloadManager.containDownloadInfo(target.gid))
+            assertFalse(targetDir.exists())
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+        }
+    }
+
+    @Test
+    fun aSourceEnteringTheQueueRequiresNewPauseConsent() = runBlocking(Dispatchers.IO) {
+        val source = gallery("Newly queued", 1)
+        val target = gallery("Needs fresh consent", 1)
+        val sourceDir = register(source)
+        val entry = checkNotNull(DownloadManager.getDownloadInfo(source.gid))
+        val previousState = entry.state
+        try {
+            (sourceDir / perFilename(0, "png")).write { write(png(98)) }
+            val token = "1111111111"
+            SpiderInfo(source.gid, source.token, 1, mutableMapOf(0 to token)).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            assertTrue(SpiderInfo(target.gid, target.token, 1, mutableMapOf(0 to token)).saveToCache())
+            assertTrue(IncrementalDownload.start(request(target, source)) { _, _, _, _, _ -> error("Unexpected metadata request") })
+            val original = awaitPreview(target)
+            assertEquals(1, original.preview?.plannedWithoutPausing)
+            // Represent a queue update arriving after the first review was rendered.
+            entry.state = DownloadInfo.STATE_WAIT
+
+            assertTrue(IncrementalDownload.approve(original, label = null, pauseSources = true))
+            val revised = awaitPhase(target, IncrementalPhase.Review, original.decisionId)
+            val preview = checkNotNull(revised.preview)
+            assertEquals(setOf(GalleryVersionRef(source.gid, source.token)), preview.sourcesNeedingPause)
+            assertEquals(0, preview.plannedWithoutPausing)
+            assertEquals(1, preview.planned)
+            assertEquals(0, revised.pausedSources)
+            assertFalse(IncrementalDownload.approve(original, label = null, pauseSources = true))
+            assertFalse(DownloadManager.containDownloadInfo(target.gid))
+            assertEquals(DownloadInfo.STATE_WAIT, entry.state)
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            entry.state = previousState
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+        }
+    }
+
+    @Test
+    fun allLocalPagesCanBePreviewedWithoutFingerprints() = runBlocking(Dispatchers.IO) {
+        val source = gallery("Registered version", 2)
+        val target = gallery("All images local", 2)
+        register(source)
+        val targetDir = register(target)
+        try {
+            for (page in 0 until target.pages) (targetDir / perFilename(page, "png")).write { write(png(99 + page)) }
+            assertTrue(IncrementalDownload.start(request(target, source)) { _, _, _, _, _ -> error("Fixture has no remote fingerprints") })
+            val preview = checkNotNull(awaitPreview(target).preview)
+            assertEquals(2, preview.existing)
+            assertEquals(0, preview.planned)
+            assertEquals(0, preview.estimate(false).download)
+            assertFalse(preview.incompleteAnalysis)
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            DownloadManager.deleteDownload(target.gid, deleteFiles = true)
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+        }
+    }
+
     @Test
     fun cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched() = runBlocking(Dispatchers.IO) {
         val source = gallery("Unchanged source", 2)
@@ -109,9 +288,7 @@ class IncrementalDownloadTest {
         val sidecar = sourceDir / SpiderQueen.SPIDER_INFO_FILENAME
         try {
             sourceImage.write { write(bytes) }
-            val request = IncrementalRequest(target) {
-                listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token), pages = source.pages))
-            }
+            val request = request(target, source)
             assertTrue(
                 IncrementalDownload.start(request) { gid, key, _, _, _ ->
                     SpiderInfoFetch(SpiderInfo(gid, key, 2, mutableMapOf(0 to token, 1 to "5555555555")))
@@ -158,9 +335,7 @@ class IncrementalDownloadTest {
             assertTrue(SpiderInfo(target.gid, target.token, 2, tokens).saveToCache())
             assertTrue(
                 IncrementalDownload.start(
-                    IncrementalRequest(target) {
-                        listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token)))
-                    },
+                    request(target, source),
                 ) { _, _, _, _, _ -> error("Unexpected network request") },
             )
             val status = awaitPreview(target)
@@ -233,9 +408,7 @@ class IncrementalDownloadTest {
                 dir.toFile().resolve(perFilename(0, "png")).writeBytes(keep)
                 val desired = mutableMapOf(0 to preserved, 1 to c, 2 to a, 3 to d, 4 to b, 5 to a)
                 assertTrue(SpiderInfo(target.gid, target.token, 6, desired).saveToCache())
-                val request = IncrementalRequest(target) {
-                    listOf(loose, archive).map { GalleryVersionNode(GalleryVersionRef(it.gid, it.token), pages = it.pages) }
-                }
+                val request = request(target, loose, archive)
                 assertTrue(
                     IncrementalDownload.start(request) { gid, token, _, _, _ ->
                         assertEquals(archive.gid, gid)
@@ -332,9 +505,7 @@ class IncrementalDownloadTest {
                 val dir = register(target)
                 val tokens = mutableMapOf(0 to b, 1 to a, 2 to a)
                 assertTrue(SpiderInfo(target.gid, target.token, target.pages, tokens).saveToCache())
-                val request = IncrementalRequest(target) {
-                    listOf(GalleryVersionNode(GalleryVersionRef(book.gid, book.token), pages = book.pages))
-                }
+                val request = request(target, book)
                 assertTrue(IncrementalDownload.start(request) { _, _, _, _, _ -> throw AssertionError("The fixture already has all available pTokens") })
                 approvePreview(target)
                 IncrementalDownload.awaitCompletion()
@@ -491,9 +662,7 @@ class IncrementalDownloadTest {
             page(4).write { write(byteArrayOf(1)) }
             journal(4, preserved, verifiedStage)
             assertTrue(SpiderInfo(target.gid, target.token, target.pages, tokens.toMutableMap()).saveToCache())
-            val request = IncrementalRequest(target) {
-                listOf(GalleryVersionNode(GalleryVersionRef(source.gid, source.token), pages = source.pages))
-            }
+            val request = request(target, source)
             assertTrue(IncrementalDownload.start(request) { _, _, _, _, _ -> error("Unexpected metadata fetch") })
             approvePreview(target)
             IncrementalDownload.awaitCompletion()

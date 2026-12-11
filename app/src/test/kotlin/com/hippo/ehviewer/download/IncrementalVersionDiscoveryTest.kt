@@ -8,9 +8,13 @@ import com.hippo.ehviewer.client.data.GalleryVersionMetadata
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.data.GalleryVersionSeed
+import com.hippo.ehviewer.client.data.IncrementalDiscoveryIssue
+import com.hippo.ehviewer.client.data.IncrementalDiscoveryOutcome
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class IncrementalVersionDiscoveryTest {
@@ -35,9 +39,9 @@ class IncrementalVersionDiscoveryTest {
             },
         )
 
-        assertEquals(listOf(first, middle), data.incrementalCandidates(latest).map { it.ref })
-        assertEquals(listOf(middle, latest), data.incrementalCandidates(first).map { it.ref })
-        assertEquals(listOf(first, latest), data.incrementalCandidates(middle).map { it.ref })
+        assertEquals(listOf(first, middle), data.incrementalCandidates(latest).candidates.map { it.ref })
+        assertEquals(listOf(middle, latest), data.incrementalCandidates(first).candidates.map { it.ref })
+        assertEquals(listOf(first, latest), data.incrementalCandidates(middle).candidates.map { it.ref })
         assertEquals(listOf(listOf(latest)), apiCalls)
         assertEquals(listOf(first), htmlCalls)
     }
@@ -65,7 +69,7 @@ class IncrementalVersionDiscoveryTest {
 
         data.metadata(listOf(middle))
         data.gnd(first)
-        assertEquals(listOf(first), data.incrementalCandidates(middle).map { it.ref })
+        assertEquals(listOf(first), data.incrementalCandidates(middle).candidates.map { it.ref })
         assertEquals(listOf(listOf(middle)), apiCalls)
         assertEquals(1, htmlCalls)
     }
@@ -80,6 +84,64 @@ class IncrementalVersionDiscoveryTest {
             },
             requestGnd = { error("A source list requires a verified First") },
         )
-        assertTrue(data.incrementalCandidates(middle).isEmpty())
+        val failure = data.incrementalCandidates(middle)
+        assertEquals(IncrementalDiscoveryOutcome.Failed, failure.outcome)
+        assertEquals(IncrementalDiscoveryIssue.First, failure.issue)
+    }
+
+    @Test
+    fun aFailedOrMissingGndKeepsVerifiedCandidatesAndCanBeRetried() = runBlocking {
+        var calls = 0
+        val data = GalleryVersionData(
+            GalleryVersionSeed(GalleryVersionNode(middle)),
+            referer = null,
+            requestMetadata = {
+                listOf(GalleryVersionMetadata(middle.gid, GalleryVersionNode(middle), first = GalleryVersionLink.to(first)))
+            },
+            requestGnd = {
+                when (++calls) {
+                    1 -> throw IOException("Fixture network failure")
+                    2 -> GalleryVersionCandidates(found = false)
+                    else -> GalleryVersionCandidates(true, listOf(GalleryVersionNode(middle)))
+                }
+            },
+        )
+        repeat(2) {
+            val partial = data.incrementalCandidates(middle)
+            assertEquals(IncrementalDiscoveryOutcome.Partial, partial.outcome)
+            assertEquals(IncrementalDiscoveryIssue.Gnd, partial.issue)
+            assertEquals(listOf(first), partial.candidates.map { it.ref })
+            assertEquals(IncrementalDiscoveryOutcome.Failed, partial.copy(candidates = emptyList()).outcome)
+        }
+
+        val complete = data.incrementalCandidates(middle)
+        assertEquals(IncrementalDiscoveryOutcome.Complete, complete.outcome)
+        assertEquals(IncrementalDiscoveryOutcome.Empty, complete.copy(candidates = emptyList()).outcome)
+    }
+
+    @Test
+    fun aSingleVerifiedVersionDoesNotNeedAListing() = runBlocking {
+        val data = GalleryVersionData(
+            GalleryVersionSeed(GalleryVersionNode(first)),
+            referer = null,
+            requestMetadata = {
+                listOf(GalleryVersionMetadata(first.gid, GalleryVersionNode(first), GalleryVersionLink.to(first), GalleryVersionLink.to(first)))
+            },
+            requestGnd = { error("There are no other versions") },
+        )
+        assertEquals(IncrementalDiscoveryOutcome.Empty, data.incrementalCandidates(first).outcome)
+    }
+
+    @Test
+    fun cancellationDuringGndRemainsCancellation() {
+        val data = GalleryVersionData(
+            GalleryVersionSeed(GalleryVersionNode(middle)),
+            referer = null,
+            requestMetadata = {
+                listOf(GalleryVersionMetadata(middle.gid, GalleryVersionNode(middle), first = GalleryVersionLink.to(first)))
+            },
+            requestGnd = { throw CancellationException("Cancelled by the fixture") },
+        )
+        assertThrows(CancellationException::class.java) { runBlocking { data.incrementalCandidates(middle) } }
     }
 }

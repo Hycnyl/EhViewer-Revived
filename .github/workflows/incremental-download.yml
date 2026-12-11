@@ -48,6 +48,9 @@ jobs:
             --tests '*IncrementalReuseTest.reservationsSkipActiveSourcesAndLeaveOtherQueuesAvailable' \
             --tests '*GalleryDialogUiTest.versionOffersIncrementalDownloadBeforeAnySourceHasBeenFound' \
             --tests '*GalleryDialogUiTest.incrementalPreviewShowsThreeStepsAndContinuesOnlyAfterPauseAuthorization' \
+            --tests '*IncrementalReuseTest.requiresFreshReviewForLostReuseOrExtraNetworkWorkAtTheThreshold' \
+            --tests '*GalleryDialogUiTest.incrementalZeroPreviewKeepsOrdinaryDownloadAndStepperVisibleAtLargeFontSize' \
+            --tests '*GalleryDialogUiTest.incrementalErrorsKeepRetryAndOrdinaryDownloadInTheDialog' \
             --tests '*GalleryDialogUiTest.backgroundActionClosesProgressAndReopeningStillOffersCancellation' \
             --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
       - name: Install native build prerequisites
@@ -65,7 +68,7 @@ jobs:
       - name: Check confirmation, copy, SAF and queue handoff offline
         uses: ReactiveCircus/android-emulator-runner@v2.38.0
         env:
-          CASES: com.hippo.ehviewer.spider.IncrementalDownloadTest#cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched,com.hippo.ehviewer.spider.IncrementalDownloadTest#continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceOnDisk,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceThroughSafPipe,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats,com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesAnInterruptedSafPreparationAndKeepsCommittedPages
+          CASES: com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesDiscoveryAndPreviewsAConfirmedZeroMatch,com.hippo.ehviewer.spider.IncrementalDownloadTest#missingFingerprintsCanRetryAnalysisWithoutRepeatingDiscovery,com.hippo.ehviewer.spider.IncrementalDownloadTest#missingSourcePagesRequireARevisedPreviewBeforeRegistration,com.hippo.ehviewer.spider.IncrementalDownloadTest#aSourceEnteringTheQueueRequiresNewPauseConsent,com.hippo.ehviewer.spider.IncrementalDownloadTest#allLocalPagesCanBePreviewedWithoutFingerprints,com.hippo.ehviewer.spider.IncrementalDownloadTest#cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched,com.hippo.ehviewer.spider.IncrementalDownloadTest#continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceThroughSafPipe,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats,com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesAnInterruptedSafPreparationAndKeepsCommittedPages
         with:
           api-level: 35
           profile: pixel_6
@@ -84,7 +87,7 @@ jobs:
       - name: Report focused assertions
         if: always()
         env:
-          EXPECTED_ANDROID_CASES: cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages reusesNativeCbzOnlySourceOnDisk reusesNativeCbzOnlySourceThroughSafPipe reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats retriesAnInterruptedSafPreparationAndKeepsCommittedPages
+          EXPECTED_ANDROID_CASES: retriesDiscoveryAndPreviewsAConfirmedZeroMatch missingFingerprintsCanRetryAnalysisWithoutRepeatingDiscovery missingSourcePagesRequireARevisedPreviewBeforeRegistration aSourceEnteringTheQueueRequiresNewPauseConsent allLocalPagesCanBePreviewedWithoutFingerprints cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages reusesNativeCbzOnlySourceThroughSafPipe reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats retriesAnInterruptedSafPreparationAndKeepsCommittedPages
         run: |
           python3 - <<'PY'
           import os

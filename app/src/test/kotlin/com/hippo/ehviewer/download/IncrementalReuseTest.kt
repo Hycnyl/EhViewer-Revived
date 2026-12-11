@@ -60,6 +60,19 @@ class IncrementalReuseTest {
     }
 
     @Test
+    fun requiresFreshReviewForLostReuseOrExtraNetworkWorkAtTheThreshold() {
+        val estimate = IncrementalEstimate(total = 100, existing = 10, reuse = 50)
+        assertFalse(estimate.needsReview(IncrementalEstimate(total = 100, existing = 10, reuse = 43)))
+        assertTrue(estimate.needsReview(IncrementalEstimate(total = 100, existing = 10, reuse = 42)))
+        assertTrue(estimate.needsReview(IncrementalEstimate(total = 100, existing = 20, reuse = 0)))
+        assertFalse(estimate.needsReview(IncrementalEstimate(total = 100, existing = 20, reuse = 40)))
+        assertFalse(estimate.needsReview(IncrementalEstimate(total = 100, existing = 100, reuse = 0)))
+        val offlinePlan = IncrementalEstimate(total = 10, existing = 0, reuse = 10)
+        assertFalse(offlinePlan.needsReview(IncrementalEstimate(total = 10, existing = 0, reuse = 8)))
+        assertTrue(offlinePlan.needsReview(IncrementalEstimate(total = 10, existing = 0, reuse = 7)))
+    }
+
+    @Test
     fun reservationsSkipActiveSourcesAndLeaveOtherQueuesAvailable() = runBlocking {
         val gate = GalleryWorkGate()
         val reader = Job()

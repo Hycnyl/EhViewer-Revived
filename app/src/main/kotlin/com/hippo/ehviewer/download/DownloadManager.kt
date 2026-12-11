@@ -140,16 +140,25 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     internal suspend fun <T> withIncrementalSources(gids: Collection<Long>, action: suspend (Set<Long>) -> T): T = galleryWorkGate.withAvailableExports(gids, ::isGalleryIdle, action)
 
-    internal suspend fun pauseIncrementalSources(authorized: Set<GalleryVersionRef>) {
+    internal suspend fun pauseIncrementalSources(authorized: Set<GalleryVersionRef>, onPaused: (List<DownloadInfo>) -> Unit) {
         if (authorized.isEmpty()) return
         val paused = queueRequestMutex.withLock {
             val selected = mutex.withLock {
-                authorized.mapNotNull { ref ->
+                val items = authorized.mapNotNull { ref ->
                     mAllInfoMap[ref.gid]?.takeIf { it.token == ref.token && it.state.isQueuedDownload }
-                }.also { items -> stopRangeDownloadInternal(items.map { it.gid }.toLongArray()) }
+                }
+                try {
+                    stopRangeDownloadInternal(items.map { it.gid }.toLongArray())
+                } finally {
+                    val stopped = items.filterNot { it.state.isQueuedDownload }
+                    if (stopped.isNotEmpty()) onPaused(stopped)
+                }
+                items
             }
-            selected.forEach { mutableNotifyFlow.emit(it) }
-            if (selected.isNotEmpty()) ensureDownload()
+            if (selected.isNotEmpty()) {
+                selected.forEach { mutableNotifyFlow.emit(it) }
+                ensureDownload()
+            }
             selected
         }
         paused.forEach { SpiderQueen.awaitRetired(it.gid) }

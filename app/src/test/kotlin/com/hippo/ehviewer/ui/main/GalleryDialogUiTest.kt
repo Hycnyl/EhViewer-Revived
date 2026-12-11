@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,9 +19,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -30,14 +35,17 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
+import com.hippo.ehviewer.client.data.IncrementalDiscoveryIssue
 import com.hippo.ehviewer.client.parser.Limits
 import com.hippo.ehviewer.download.IncrementalPhase
 import com.hippo.ehviewer.download.IncrementalPreview
@@ -181,18 +189,85 @@ class GalleryDialogUiTest {
             }
         }
 
-        compose.onNodeWithText("Prepare").assertExists()
-        compose.onNodeWithText("Preview").assertIsSelected()
+        compose.onNodeWithText("Prepare").assertIsDisplayed().assertHasNoClickAction()
+        compose.onNodeWithText("Preview").assertIsSelected().assertHasNoClickAction()
+        compose.onNodeWithText("Execute").assertIsDisplayed().assertHasNoClickAction()
         compose.onNodeWithText("Continue").assertIsNotEnabled()
-        compose.onNodeWithText("Already here").assertExists()
-        compose.onNodeWithText("To download").assertExists()
-        compose.onNodeWithText("Local version", substring = true).assertExists()
+        compose.onNodeWithText("Download normally").assertIsEnabled()
+        compose.onNodeWithText("8 pages total").assertExists()
+        compose.onNodeWithText("Expected reuse").assertExists()
+        compose.onNodeWithText("Expected download").assertExists()
+        compose.onNodeWithText("Reuse sources (1)").assertExists()
+        compose.onNodeWithText("Local version").assertExists()
+        val heading = compose.onNodeWithText("Preview")
+        val beforeScroll = heading.fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithText("Pause related downloads to reuse their saved pages").performScrollTo()
+        assertEquals(beforeScroll, heading.fetchSemanticsNode().boundsInRoot)
         compose.onNodeWithText("Pause related downloads to reuse their saved pages").performClick()
         compose.runOnIdle { assertNull(authorization) }
         compose.onNodeWithText("Continue").performClick()
         compose.onNodeWithText("Execute").assertIsSelected()
         compose.onNodeWithText("Reusing images 1/3").assertExists()
         compose.runOnIdle { assertEquals(true, authorization) }
+    }
+
+    @Test
+    fun incrementalZeroPreviewKeepsOrdinaryDownloadAndStepperVisibleAtLargeFontSize() {
+        val gallery = BaseGalleryInfo(1234L, "abcdef1234", title = "Target version")
+        var ordinary = 0
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.65f)) {
+                MaterialTheme(darkColorScheme()) {
+                    IncrementalProgressDialog(
+                        IncrementalStatus(gallery, IncrementalPhase.Review, preview = IncrementalPreview(emptyList(), 1, 0, 0, 8)),
+                        dismiss = {},
+                        cancel = {},
+                        galleryTitle = "Target version",
+                        normalDownload = { ordinary++ },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("Prepare").assertIsDisplayed()
+        compose.onNodeWithText("Preview").assertIsDisplayed()
+        compose.onNodeWithText("Execute").assertIsDisplayed()
+        compose.onNodeWithText("8 pages total").assertIsDisplayed()
+        compose.onNodeWithText("No matching pages were found in the available sources.").assertExists()
+        compose.onNodeWithText("Continue").assertIsNotEnabled()
+        compose.onNodeWithText("Download normally").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, ordinary) }
+    }
+
+    @Test
+    fun incrementalErrorsKeepRetryAndOrdinaryDownloadInTheDialog() {
+        val gallery = BaseGalleryInfo(1234L, "abcdef1234", title = "Target version")
+        var retries = 0
+        compose.setContent {
+            MaterialTheme {
+                var phase by remember { mutableStateOf(IncrementalPhase.DiscoveryFailed) }
+                IncrementalProgressDialog(
+                    IncrementalStatus(gallery, phase = phase, discoveryIssue = IncrementalDiscoveryIssue.Gnd),
+                    dismiss = {},
+                    cancel = {},
+                    galleryTitle = "Target version",
+                    retry = {
+                        retries++
+                        phase = IncrementalPhase.AnalysisFailed
+                    },
+                    normalDownload = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Prepare").assertIsSelected()
+        compose.onNodeWithText("Couldn’t read the gallery version list.").assertExists()
+        compose.onNodeWithText("Download normally").assertIsEnabled()
+        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText("Preview").assertIsSelected()
+        compose.onNodeWithText("Page information is incomplete. A reuse estimate is unavailable.").assertExists()
+        compose.onNodeWithText("Download normally").assertIsEnabled()
+        compose.runOnIdle { assertEquals(1, retries) }
     }
 
     @Test

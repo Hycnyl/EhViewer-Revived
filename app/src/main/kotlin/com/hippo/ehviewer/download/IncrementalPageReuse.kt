@@ -63,6 +63,12 @@ internal data class IncrementalReusePlan(
     fun countWithout(excluded: Set<Long>): Int = matches.entries.sumOf { (token, pages) ->
         if (candidates.getValue(token).any { it.gid !in excluded }) pages.size else 0
     }
+
+    fun withAvailableLoosePages(exists: (Path) -> Boolean): IncrementalReusePlan {
+        val available = candidates.mapValues { (_, pool) -> pool.filter { it.image.path?.let(exists) != false } }
+            .filterValues { it.isNotEmpty() }
+        return copy(matches = matches.filterKeys(available::containsKey), candidates = available)
+    }
 }
 
 internal fun findIncrementalTargetPages(target: SpiderInfo, directory: Path?, temporary: Path?, checkpoint: () -> Unit): Set<Int> {
