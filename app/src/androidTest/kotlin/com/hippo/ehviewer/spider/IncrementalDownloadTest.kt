@@ -181,7 +181,7 @@ class IncrementalDownloadTest {
                 val revised = awaitPhase(target, IncrementalPhase.Review, after = review.decisionId)
                 assertTrue(revised.targetPaused)
                 assertTrue(checkNotNull(revised.preview).planChanged)
-                assertEquals(0, revised.preview?.planned)
+                assertEquals(0, revised.preview.planned)
                 assertEquals(DownloadInfo.STATE_NONE, original.state)
                 assertSame(original, DownloadManager.getDownloadInfo(target.gid))
                 assertFalse(IncrementalDownload.approve(review, label = null, pauseSources = false))
