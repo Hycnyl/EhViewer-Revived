@@ -185,7 +185,10 @@ internal fun IncrementalProgressDialog(
     }
     val scroll = rememberScrollState()
     LaunchedEffect(status.phase) { scroll.scrollTo(0) }
-    BasicAlertDialog(onDismissRequest = dismissTask) {
+    BasicAlertDialog(
+        onDismissRequest = dismissTask,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
         Surface(shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor) {
             Column(Modifier.fillMaxWidth()) {
                 Text(

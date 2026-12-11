@@ -97,7 +97,7 @@ class IncrementalVersionUiTest {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 when (screen) {
                     0 -> IncrementalProgressDialog(
-                        IncrementalStatus(target, phase = IncrementalPhase.Review, preview = IncrementalPreview(sources, 26, 224, 0, 346)),
+                        IncrementalStatus(target, phase = IncrementalPhase.Review, preview = IncrementalPreview(sources, existing = 26, planned = 224, plannedWithoutPausing = 224, total = 346)),
                         dismiss = {},
                         cancel = {},
                         galleryTitle = target.title.orEmpty(),
