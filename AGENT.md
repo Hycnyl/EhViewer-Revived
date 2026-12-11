@@ -102,3 +102,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 - 正式构建已通过 Release Kotlin、依赖及格式检查，正在生成两套离线 Profile。专项结果为 14 项 JVM/Compose、10 项离线 Android 全通过。Profile 与五种 ABI 产物完成后核对 Artifact 并签名。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48706845396)
 - 新生成的 Baseline/Startup Profile 已通过两套阅读器覆盖校验，正在构建五种 ABI 的正式 APK。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48706845396)
 - 五种未签名 APK 已构建，已核对源码一致性并登记 Artifact `16486322026` 的 SHA-256。一次性签名交接分支 `sign-release-1.17.41` 已启动，会复核下载字节及正式证书。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48706845396)
+- 五种 APK 已完成 V2/V3 正式签名与核对，已交接发布，正在检查 API 26、33、36 安装、1.17.40 覆盖升级与公开下载摘要。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48711298877) · [发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48711396140)
