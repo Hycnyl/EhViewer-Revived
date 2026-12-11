@@ -549,8 +549,7 @@ internal object IncrementalDownload {
 private class IncrementalDestinationChanged : CancellationException()
 private class IncrementalTargetFinished : CancellationException()
 
-internal fun canAttemptIncrementalDownload(ref: GalleryVersionRef, registeredToken: String?, state: Int): Boolean =
-    ref.canRequest && (registeredToken == null || registeredToken == ref.token) && state != DownloadInfo.STATE_FINISH
+internal fun canAttemptIncrementalDownload(ref: GalleryVersionRef, registeredToken: String?, state: Int): Boolean = ref.canRequest && (registeredToken == null || registeredToken == ref.token) && state != DownloadInfo.STATE_FINISH
 
 private fun BaseGalleryInfo.downloadFinished(): Boolean = DownloadManager.getDownloadInfo(gid)?.let { it.token == token && it.state == DownloadInfo.STATE_FINISH } == true
 

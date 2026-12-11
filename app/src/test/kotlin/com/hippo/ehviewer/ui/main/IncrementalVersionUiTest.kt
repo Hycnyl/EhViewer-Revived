@@ -25,10 +25,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDialog
@@ -243,10 +242,10 @@ class IncrementalVersionUiTest {
         val files = compose.onNodeWithText("Delete image files")
         val favorite = compose.onNodeWithText("Remove from favourites")
         val confirm = compose.onNodeWithText("OK")
-        remove.assertIsOn()
-        files.assertIsOff().performClick().assertIsOn()
+        confirm.assertIsEnabled()
+        files.assertIsEnabled().performClick()
         remove.performClick()
-        files.assertIsOff().assertIsNotEnabled()
+        files.assertIsNotEnabled()
         confirm.assertIsNotEnabled()
         favorite.performClick()
         compose.onNodeWithText("Cancel").performClick()

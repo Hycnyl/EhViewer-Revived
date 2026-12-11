@@ -167,7 +167,11 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
             }
             selected
         }
-        paused.forEach { SpiderQueen.awaitRetired(it.gid) }
+        if (expectedTarget != null) {
+            SpiderQueen.awaitRetired(expectedTarget.gid)
+        } else {
+            paused.forEach { SpiderQueen.awaitRetired(it.gid) }
+        }
     }
 
     internal suspend fun incrementalSource(ref: GalleryVersionRef, root: Path): DownloadInfo? = sortMutex.withLock {
@@ -697,8 +701,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         removeDownloads(gidList, deleteFiles)
     }
 
-    internal suspend fun removeVersionDownload(selection: VersionDownloadSelection, deleteFiles: Boolean): VersionDownloadRemoval =
-        removeDownloads(longArrayOf(selection.ref.gid), deleteFiles, selection)
+    internal suspend fun removeVersionDownload(selection: VersionDownloadSelection, deleteFiles: Boolean): VersionDownloadRemoval = removeDownloads(longArrayOf(selection.ref.gid), deleteFiles, selection)
 
     private suspend fun removeDownloads(
         gidList: LongArray,
@@ -746,8 +749,7 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
         }
     }
 
-    private fun hasSelectedDownload(selection: VersionDownloadSelection): Boolean =
-        mAllInfoMap[selection.ref.gid] === selection.entry && selection.entry.token == selection.ref.token
+    private fun hasSelectedDownload(selection: VersionDownloadSelection): Boolean = mAllInfoMap[selection.ref.gid] === selection.entry && selection.entry.token == selection.ref.token
 
     private suspend fun versionDirectoryMatches(selection: VersionDownloadSelection): Boolean {
         val (ref, _, root, dirname) = selection

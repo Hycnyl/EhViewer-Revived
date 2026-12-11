@@ -208,7 +208,7 @@ internal fun IncrementalProgressDialog(
                     ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
                         Crossfade(targetState = status.phase, animationSpec = tween(140), label = "Incremental phase") { phase ->
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (status.targetPaused && phase != IncrementalPhase.Queued && phase != IncrementalPhase.TargetFinished) {
+                                if (status.targetPaused && (phase == IncrementalPhase.Review || phase.step == null && phase != IncrementalPhase.Queued && phase != IncrementalPhase.TargetFinished)) {
                                     Text(stringResource(R.string.incremental_target_paused), style = MaterialTheme.typography.bodySmall)
                                 }
                                 if (status.pausedSources > 0) {

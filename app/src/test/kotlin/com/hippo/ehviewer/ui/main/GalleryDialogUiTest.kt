@@ -51,9 +51,9 @@ import com.hippo.ehviewer.download.IncrementalPhase
 import com.hippo.ehviewer.download.IncrementalPreview
 import com.hippo.ehviewer.download.IncrementalSourcePreview
 import com.hippo.ehviewer.download.IncrementalStatus
+import com.hippo.ehviewer.download.canAttemptIncrementalDownload
 import com.hippo.ehviewer.ui.GalleryVersionTimelineNode
 import com.hippo.ehviewer.ui.IncrementalProgressDialog
-import com.hippo.ehviewer.download.canAttemptIncrementalDownload
 import com.hippo.ehviewer.ui.VersionDownloadStatus
 import com.hippo.ehviewer.ui.VersionFavoriteStatus
 import com.hippo.ehviewer.ui.VersionStatusAction

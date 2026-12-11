@@ -230,7 +230,9 @@ class IncrementalDownloadTest {
         val image = dir / perFilename(0, "png")
         val ref = GalleryVersionRef(book.gid, book.token)
         fun selection() = VersionCleanupTarget(
-            ref, book, VersionDownloadSelection(ref, checkNotNull(DownloadManager.getDownloadInfo(book.gid)), downloadLocation, dir.name),
+            ref,
+            book,
+            VersionDownloadSelection(ref, checkNotNull(DownloadManager.getDownloadInfo(book.gid)), downloadLocation, dir.name),
         )
         try {
             val bytes = png(61)

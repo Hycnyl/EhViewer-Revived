@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -64,12 +65,12 @@ import com.ehviewer.core.ui.component.LabeledCheckbox
 import com.ehviewer.core.util.logcat
 import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
-import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhUtils
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
 import com.hippo.ehviewer.client.data.IncrementalDiscovery
+import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.VersionDownloadSelection
 import com.hippo.ehviewer.download.canAttemptIncrementalDownload
@@ -150,16 +151,22 @@ internal fun rememberGalleryVersionActions(
             } else {
                 null
             },
-            onCleanup = if (compatible) ({
-                val live = DownloadManager.getDownloadInfo(ref.gid)
-                if (live == null || live.token == ref.token) {
-                    val info = node.baseInfo().apply {
-                        title = title ?: live?.title ?: viewed.title.takeIf { ref == viewedRef }
-                        titleJpn = titleJpn ?: live?.titleJpn ?: viewed.titleJpn.takeIf { ref == viewedRef }
+            onCleanup = if (compatible) {
+                (
+                    {
+                        val live = DownloadManager.getDownloadInfo(ref.gid)
+                        if (live == null || live.token == ref.token) {
+                            val info = node.baseInfo().apply {
+                                title = title ?: live?.title ?: viewed.title.takeIf { ref == viewedRef }
+                                titleJpn = titleJpn ?: live?.titleJpn ?: viewed.titleJpn.takeIf { ref == viewedRef }
+                            }
+                            cleanup = VersionCleanupTarget(ref, info, live?.let { VersionDownloadSelection(ref, it, downloadLocation, it.dirname) }, exactCloud)
+                        }
                     }
-                    cleanup = VersionCleanupTarget(ref, info, live?.let { VersionDownloadSelection(ref, it, downloadLocation, it.dirname) }, exactCloud)
-                }
-            }) else null,
+                    )
+            } else {
+                null
+            },
         )
     }
 }
@@ -225,23 +232,30 @@ internal fun VersionStatusAction(
                 .clearAndSetSemantics {
                     contentDescription = status
                     if (onIncremental != null || onCleanup != null) role = Role.Button
-                    if (onIncremental != null) onClick(incrementLabel) {
-                        onIncremental()
-                        true
+                    if (onIncremental != null) {
+                        onClick(incrementLabel) {
+                            onIncremental()
+                            true
+                        }
                     }
-                    if (onCleanup != null) onLongClick(cleanLabel) {
-                        onCleanup()
-                        true
+                    if (onCleanup != null) {
+                        onLongClick(cleanLabel) {
+                            onCleanup()
+                            true
+                        }
                     }
                 }
-                .hoverable(hover)
-                .combinedClickable(
+                .hoverable(hover),
+        ) {
+            Box(
+                Modifier.fillMaxSize().combinedClickable(
                     onClick = { onIncremental?.invoke() },
                     onLongClick = onCleanup,
                 ),
-            contentAlignment = Alignment.Center,
-        ) {
-            VersionStatusGlyph(download, favorite)
+                contentAlignment = Alignment.Center,
+            ) {
+                VersionStatusGlyph(download, favorite)
+            }
         }
     }
 }
