@@ -142,10 +142,13 @@ class IncrementalDownloadTest {
         val sourceDir = register(source)
         val targetDir = register(target)
         val original = checkNotNull(DownloadManager.getDownloadInfo(target.gid))
+        val label = "Incremental test ${target.gid}"
         val tokens = listOf("1111111111", "2222222222", "3333333333")
         val bytes = List(3) { png(it + 41) }
         val expected = if (queued) DownloadInfo.STATE_WAIT else DownloadInfo.STATE_DOWNLOAD
         try {
+            DownloadManager.addLabel(label)
+            DownloadManager.changeLabel(listOf(original), label)
             for (page in 0..1) (sourceDir / perFilename(page, "png")).write { write(bytes[page + 1]) }
             SpiderInfo(source.gid, source.token, 2, mutableMapOf(0 to tokens[1], 1 to tokens[2])).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
             (targetDir / perFilename(0, "png")).write { write(bytes[0]) }
@@ -196,7 +199,7 @@ class IncrementalDownloadTest {
             assertEquals(0, queuedStatus.remaining)
             assertSame(original, DownloadManager.getDownloadInfo(target.gid))
             assertEquals(targetDir.name, original.dirname)
-            assertEquals(null, original.label)
+            assertEquals(label, original.label)
             bytes.forEachIndexed { page, image -> assertArrayEquals(image, (targetDir / perFilename(page, "png")).read { readByteArray() }) }
             if (blocker != null) DownloadManager.stopDownload(blocker.gid)
             awaitDownloadState(target, DownloadInfo.STATE_FINISH)
@@ -206,6 +209,7 @@ class IncrementalDownloadTest {
             if (blocker != null) DownloadManager.deleteDownload(blocker.gid, deleteFiles = true)
             DownloadManager.deleteDownload(target.gid, deleteFiles = true)
             DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+            DownloadManager.deleteLabel(label)
             Settings.withMutableSnapshot {
                 it[Settings.downloadDelay] = oldDelay
                 it[Settings.multiThreadDownload] = oldThreads

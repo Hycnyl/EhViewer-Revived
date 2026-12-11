@@ -119,7 +119,11 @@ internal fun GalleryVersionTimelineNode(
     statusAction: (@Composable () -> Unit)? = null,
 ) {
     val isViewed = GalleryVersionRole.VIEWED in roles
-    val url = node.ref.galleryUrl()
+    val onOpen: (() -> Unit)? = if (node.ref.canRequest) {
+        { node.ref.galleryUrl()?.let(onNavigate) }
+    } else {
+        null
+    }
     val lineColor = MaterialTheme.colorScheme.outlineVariant
     val primary = MaterialTheme.colorScheme.primary
     val background = MaterialTheme.colorScheme.surfaceContainerLow
@@ -147,7 +151,7 @@ internal fun GalleryVersionTimelineNode(
                 Spacer(Modifier.width(24.dp))
                 Surface(
                     modifier = Modifier.weight(1f, fill = false).padding(start = 6.dp, bottom = 8.dp).widthIn(max = columnWidth * 2 + 28.dp).then(
-                        if (navigateOnCardClick && url != null) Modifier.clickable(onClickLabel = stringResource(R.string.gallery_version_open_gallery)) { onNavigate(url) } else Modifier,
+                        if (navigateOnCardClick && onOpen != null) Modifier.clickable(onClickLabel = stringResource(R.string.gallery_version_open_gallery), onClick = onOpen) else Modifier,
                     ),
                     shape = MaterialTheme.shapes.medium,
                     color = if (isViewed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -177,7 +181,7 @@ internal fun GalleryVersionTimelineNode(
                             GalleryInfoTitle(
                                 stringResource(R.string.key_title),
                                 GalleryInfoValue.text(node.title),
-                                url?.let { { onNavigate(it) } },
+                                onOpen,
                                 modifier = Modifier.weight(1f),
                             )
                             statusAction?.invoke()
