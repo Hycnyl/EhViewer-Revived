@@ -3,13 +3,13 @@ package com.hippo.ehviewer.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -47,14 +47,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.i18n.R
@@ -226,36 +226,34 @@ internal fun VersionStatusAction(
         focusable = false,
         enableUserInput = false,
     ) {
+        val interaction = when {
+            onIncremental != null -> Modifier.combinedClickable(
+                role = Role.Button,
+                onClickLabel = incrementLabel,
+                onLongClickLabel = cleanLabel,
+                onClick = onIncremental,
+                onLongClick = onCleanup,
+            )
+            onCleanup != null -> Modifier.pointerInput(onCleanup) {
+                detectTapGestures(onLongPress = { onCleanup() }, onTap = {})
+            }.semantics {
+                role = Role.Button
+                onLongClick(cleanLabel) {
+                    onCleanup()
+                    true
+                }
+            }
+            else -> Modifier.consumeGalleryInfoTaps()
+        }
         Box(
             modifier.size(48.dp)
                 .clip(MaterialTheme.shapes.small)
-                .clearAndSetSemantics {
-                    contentDescription = status
-                    if (onIncremental != null || onCleanup != null) role = Role.Button
-                    if (onIncremental != null) {
-                        onClick(incrementLabel) {
-                            onIncremental()
-                            true
-                        }
-                    }
-                    if (onCleanup != null) {
-                        onLongClick(cleanLabel) {
-                            onCleanup()
-                            true
-                        }
-                    }
-                }
-                .hoverable(hover),
+                .hoverable(hover)
+                .then(interaction)
+                .semantics(mergeDescendants = true) { contentDescription = status },
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.fillMaxSize().combinedClickable(
-                    onClick = { onIncremental?.invoke() },
-                    onLongClick = onCleanup,
-                ),
-                contentAlignment = Alignment.Center,
-            ) {
-                VersionStatusGlyph(download, favorite)
-            }
+            VersionStatusGlyph(download, favorite)
         }
     }
 }

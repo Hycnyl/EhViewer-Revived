@@ -72,10 +72,11 @@ jobs:
                   print(f'{image.name}: {width} × {height}')
           PY
       - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: incremental-ui-screenshots
           path: app/build/reports/incremental-visuals/*.png
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 90
       - name: Install native build prerequisites
         run: |
