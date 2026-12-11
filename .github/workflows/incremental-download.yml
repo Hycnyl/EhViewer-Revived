@@ -44,6 +44,8 @@ jobs:
         run: |
           ./gradlew :app:testDefaultDebugUnitTest \
             --tests '*IncrementalVersionDiscoveryTest' \
+            --tests '*IncrementalVersionUiTest' \
+            --tests '*GalleryDownloadButtonTest' \
             --tests '*IncrementalReuseTest.fingerprintIndexKeepsCandidatesInStorageOrderAndRespectsAuthoritativeBounds' \
             --tests '*IncrementalReuseTest.reservationsSkipActiveSourcesAndLeaveOtherQueuesAvailable' \
             --tests '*GalleryDialogUiTest.versionOffersIncrementalDownloadBeforeAnySourceHasBeenFound' \
@@ -53,6 +55,28 @@ jobs:
             --tests '*GalleryDialogUiTest.incrementalErrorsKeepRetryAndOrdinaryDownloadInTheDialog' \
             --tests '*GalleryDialogUiTest.backgroundActionClosesProgressAndReopeningStillOffersCancellation' \
             --no-configuration-cache --max-workers=2 -PbuildAbis=x86_64 -Pkotlin.compiler.execution.strategy=in-process --stacktrace
+      - name: Verify rendered visual evidence
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+
+          directory = Path('app/build/reports/incremental-visuals')
+          for theme in ('light', 'dark'):
+              for scene in ('preview', 'preview-scrolled', 'detail-ordinary', 'detail-incremental', 'six-statuses', 'version-card', 'cleanup'):
+                  image = directory / f'{theme}-{scene}.png'
+                  data = image.read_bytes()
+                  assert data.startswith(b'\x89PNG\r\n\x1a\n'), image
+                  width, height = struct.unpack('>II', data[16:24])
+                  assert 0 < width <= 360 and 0 < height <= 740 and len(data) > 1024, image
+                  print(f'{image.name}: {width} × {height}')
+          PY
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: incremental-ui-screenshots
+          path: app/build/reports/incremental-visuals/*.png
+          if-no-files-found: error
+          retention-days: 90
       - name: Install native build prerequisites
         run: |
           command -v m4 || { sudo apt-get update && sudo apt-get install -y m4; }
@@ -68,7 +92,7 @@ jobs:
       - name: Check confirmation, copy, SAF and queue handoff offline
         uses: ReactiveCircus/android-emulator-runner@v2.38.0
         env:
-          CASES: com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesDiscoveryAndPreviewsAConfirmedZeroMatch,com.hippo.ehviewer.spider.IncrementalDownloadTest#missingFingerprintsCanRetryAnalysisWithoutRepeatingDiscovery,com.hippo.ehviewer.spider.IncrementalDownloadTest#missingSourcePagesRequireARevisedPreviewBeforeRegistration,com.hippo.ehviewer.spider.IncrementalDownloadTest#aSourceEnteringTheQueueRequiresNewPauseConsent,com.hippo.ehviewer.spider.IncrementalDownloadTest#allLocalPagesCanBePreviewedWithoutFingerprints,com.hippo.ehviewer.spider.IncrementalDownloadTest#cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched,com.hippo.ehviewer.spider.IncrementalDownloadTest#continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceThroughSafPipe,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats,com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesAnInterruptedSafPreparationAndKeepsCommittedPages
+          CASES: com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesDiscoveryAndPreviewsAConfirmedZeroMatch,com.hippo.ehviewer.spider.IncrementalDownloadTest#missingFingerprintsCanRetryAnalysisWithoutRepeatingDiscovery,com.hippo.ehviewer.spider.IncrementalDownloadTest#missingSourcePagesRequireARevisedPreviewBeforeRegistration,com.hippo.ehviewer.spider.IncrementalDownloadTest#aSourceEnteringTheQueueRequiresNewPauseConsent,com.hippo.ehviewer.spider.IncrementalDownloadTest#allLocalPagesCanBePreviewedWithoutFingerprints,com.hippo.ehviewer.spider.IncrementalDownloadTest#cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched,com.hippo.ehviewer.spider.IncrementalDownloadTest#continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesNativeCbzOnlySourceThroughSafPipe,com.hippo.ehviewer.spider.IncrementalDownloadTest#reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats,com.hippo.ehviewer.spider.IncrementalDownloadTest#retriesAnInterruptedSafPreparationAndKeepsCommittedPages,com.hippo.ehviewer.spider.IncrementalDownloadTest#runningTargetKeepsDownloadingUntilTheUserConfirms,com.hippo.ehviewer.spider.IncrementalDownloadTest#waitingTargetCanEnterIncrementalWhileTheQueueIsBusy,com.hippo.ehviewer.spider.IncrementalDownloadTest#targetFinishingDuringReviewEndsTheIncrementalTask,com.hippo.ehviewer.spider.IncrementalDownloadTest#versionCleanupReusesDownloadAndLocalFavoriteRemoval
         with:
           api-level: 35
           profile: pixel_6
@@ -87,7 +111,7 @@ jobs:
       - name: Report focused assertions
         if: always()
         env:
-          EXPECTED_ANDROID_CASES: retriesDiscoveryAndPreviewsAConfirmedZeroMatch missingFingerprintsCanRetryAnalysisWithoutRepeatingDiscovery missingSourcePagesRequireARevisedPreviewBeforeRegistration aSourceEnteringTheQueueRequiresNewPauseConsent allLocalPagesCanBePreviewedWithoutFingerprints cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages reusesNativeCbzOnlySourceThroughSafPipe reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats retriesAnInterruptedSafPreparationAndKeepsCommittedPages
+          EXPECTED_ANDROID_CASES: retriesDiscoveryAndPreviewsAConfirmedZeroMatch missingFingerprintsCanRetryAnalysisWithoutRepeatingDiscovery missingSourcePagesRequireARevisedPreviewBeforeRegistration aSourceEnteringTheQueueRequiresNewPauseConsent allLocalPagesCanBePreviewedWithoutFingerprints cancellingPreviewLeavesTheDownloadDirectoryAndRecordsUntouched continuingUsesTheCurrentTargetFilesAndCopiesOnlyStillMissingPages reusesNativeCbzOnlySourceThroughSafPipe reusesLooseTemporarySparseArchiveAndCacheForBothTargetFormats retriesAnInterruptedSafPreparationAndKeepsCommittedPages runningTargetKeepsDownloadingUntilTheUserConfirms waitingTargetCanEnterIncrementalWhileTheQueueIsBusy targetFinishingDuringReviewEndsTheIncrementalTask versionCleanupReusesDownloadAndLocalFavoriteRemoval
         run: |
           python3 - <<'PY'
           import os

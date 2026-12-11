@@ -97,7 +97,7 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
         addTextToClipboard(text, true)
     }
     fun copyField(field: GalleryInfoField) = copyValue(field.value.raw, field.isGalleryLink)
-    val incremental = incrementalVersionActions(detail, versionData::incrementalCandidates)
+    val actions = rememberGalleryVersionActions(detail.galleryInfo, versionData::incrementalCandidates)
     val visibleNodes = chain.visibleNodes(expanded)
     val versionColumnWidth = rememberGalleryVersionColumnWidth(visibleNodes.mapNotNull { it.posted }.maxByOrNull(String::length))
     LazyColumn(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues() + PaddingValues(12.dp), overscrollEffect = null) {
@@ -161,7 +161,7 @@ fun GalleryInfoBottomSheet(detail: GalleryDetail, onUploaderClick: (String) -> U
                 solidAfter = index < visibleNodes.lastIndex && chain.isDirectParent(node.ref.gid, visibleNodes[index + 1].ref.gid),
                 onNavigate = onNavigate,
                 onCopy = { copyValue(it) },
-                onIncremental = incremental(node),
+                statusAction = { actions(node) },
             )
         }
         item("versions_footer") { GalleryVersionFooter() }

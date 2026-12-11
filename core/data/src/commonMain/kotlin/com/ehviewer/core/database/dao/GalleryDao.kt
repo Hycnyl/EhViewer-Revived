@@ -8,11 +8,15 @@ import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
 import com.ehviewer.core.database.model.GalleryEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface GalleryDao {
     @Query("SELECT * FROM GALLERIES WHERE GID = :gid")
     suspend fun load(gid: Long): GalleryEntity?
+
+    @Query("SELECT * FROM GALLERIES WHERE GID = :gid")
+    fun observe(gid: Long): Flow<GalleryEntity?>
 
     @Query("SELECT * FROM GALLERIES")
     suspend fun list(): List<GalleryEntity>

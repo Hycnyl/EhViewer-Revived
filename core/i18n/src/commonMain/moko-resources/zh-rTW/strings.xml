@@ -895,4 +895,23 @@
     <string name="incremental_all_local">全部頁面已在本機，可用一般下載完成登記或封存。</string>
     <string name="incremental_plan_changed">重用計畫已更新，請確認後繼續。</string>
     <string name="incremental_destination_changed">目標畫廊或下載資料夾已變更，請重新開始。</string>
+    <string name="incremental_target_paused">目標下載已暫停。選擇一般下載即可繼續。</string>
+    <string name="incremental_target_finished">目標畫廊已下載完成。</string>
+    <string name="gallery_switch_to_normal">切換至一般下載</string>
+    <string name="gallery_switch_to_incremental">切換至增量下載</string>
+    <string name="version_download_missing">未加入下載清單</string>
+    <string name="version_download_incomplete">下載尚未完成</string>
+    <string name="version_download_unknown">下載狀態未知</string>
+    <string name="version_favorite_absent">未收藏</string>
+    <string name="version_favorite_present">已收藏</string>
+    <string name="version_favorite_unknown">收藏狀態未知</string>
+    <string name="version_combined_status">%1$s · %2$s</string>
+    <string name="version_status_hint">%1$s。長按清理。</string>
+    <string name="version_cleanup">清理此版本</string>
+    <string name="version_remove_download">移除下載項目</string>
+    <string name="version_remove_local_favorite">取消本機收藏</string>
+    <string name="version_remove_cloud_favorite">取消雲端收藏</string>
+    <string name="version_checking_favorite">正在確認收藏狀態…</string>
+    <string name="version_cleanup_success">已完成：%1$s</string>
+    <string name="version_cleanup_failure">未完成：%1$s</string>
 </resources>

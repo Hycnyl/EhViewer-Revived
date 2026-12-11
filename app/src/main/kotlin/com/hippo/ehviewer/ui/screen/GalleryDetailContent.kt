@@ -29,8 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +51,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
@@ -109,6 +107,10 @@ import com.hippo.ehviewer.client.EhEngine
 import com.hippo.ehviewer.client.EhFilter.remember
 import com.hippo.ehviewer.client.EhUrl
 import com.hippo.ehviewer.client.EhUtils
+import com.hippo.ehviewer.client.data.GalleryVersionData
+import com.hippo.ehviewer.client.data.GalleryVersionNode
+import com.hippo.ehviewer.client.data.GalleryVersionRef
+import com.hippo.ehviewer.client.data.GalleryVersionSeed
 import com.hippo.ehviewer.client.data.ListUrlBuilder
 import com.hippo.ehviewer.client.exception.EhException
 import com.hippo.ehviewer.client.exception.NoHathClientException
@@ -117,6 +119,7 @@ import com.hippo.ehviewer.coil.justDownload
 import com.hippo.ehviewer.collectAsState
 import com.hippo.ehviewer.download.DownloadManager
 import com.hippo.ehviewer.download.DownloadService
+import com.hippo.ehviewer.download.canAttemptIncrementalDownload
 import com.hippo.ehviewer.ktbuilder.executeIn
 import com.hippo.ehviewer.ktbuilder.imageRequest
 import com.hippo.ehviewer.search.TagFavorites
@@ -126,6 +129,7 @@ import com.hippo.ehviewer.ui.GalleryNewerVersionsBottomSheet
 import com.hippo.ehviewer.ui.MainActivity
 import com.hippo.ehviewer.ui.confirmRemoveDownload
 import com.hippo.ehviewer.ui.destinations.GalleryCommentsScreenDestination
+import com.hippo.ehviewer.ui.galleryUrl
 import com.hippo.ehviewer.ui.getFavoriteIcon
 import com.hippo.ehviewer.ui.jumpToReaderByPage
 import com.hippo.ehviewer.ui.main.ArchiveList
@@ -139,6 +143,7 @@ import com.hippo.ehviewer.ui.main.TorrentList
 import com.hippo.ehviewer.ui.modifyFavorites
 import com.hippo.ehviewer.ui.navToReader
 import com.hippo.ehviewer.ui.openBrowser
+import com.hippo.ehviewer.ui.rememberIncrementalDownloadLauncher
 import com.hippo.ehviewer.ui.search.toggleFavoriteTag
 import com.hippo.ehviewer.ui.startDownload
 import com.hippo.ehviewer.ui.tools.DialogState
@@ -192,7 +197,15 @@ fun GalleryDetailContent(
     } else {
         stringResource(R.string.read_from, startPage + 1)
     }
-    val downloadState by DownloadManager.collectDownloadState(galleryInfo.gid)
+    val ref = GalleryVersionRef(galleryInfo.gid, galleryInfo.token)
+    val downloadState by key(ref) { DownloadManager.collectDownloadState(ref.gid) }
+    val canUseIncremental = canAttemptIncrementalDownload(ref, DownloadManager.getDownloadInfo(ref.gid)?.token, downloadState)
+    var incrementalMode by rememberGalleryIncrementalMode(ref, canUseIncremental)
+    val versionData = remember(ref, galleryDetail) {
+        val seed = galleryDetail?.let { GalleryVersionSeed.from(it) } ?: GalleryVersionSeed(GalleryVersionNode(ref))
+        GalleryVersionData(seed, ref.galleryUrl())
+    }
+    val openIncremental = key(ref) { rememberIncrementalDownloadLauncher(versionData::incrementalCandidates) }
     fun onReadButtonClick() {
         if (galleryDetail != null || downloadState != DownloadInfo.STATE_INVALID) {
             navToReader(galleryInfo.findBaseInfo(), startPage)
@@ -267,6 +280,9 @@ fun GalleryDetailContent(
                 }
             },
             modifier = buttonModifier,
+            incremental = incrementalMode,
+            onOpenIncremental = if (canUseIncremental) ({ openIncremental(galleryInfo.findBaseInfo()) }) else null,
+            onToggleMode = if (canUseIncremental) ({ incrementalMode = !incrementalMode }) else null,
         )
     }
 
@@ -300,16 +316,7 @@ fun GalleryDetailContent(
             ) {
                 LocalPinnableContainer.current!!.run { remember { pin() } }
                 Column {
-                    Row {
-                        downloadButton(Modifier.padding(horizontal = 4.dp).weight(1F))
-                        Button(
-                            onClick = ::onReadButtonClick,
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier.padding(horizontal = 4.dp).weight(1F),
-                        ) {
-                            Text(text = readButtonText, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                        }
-                    }
+                    GalleryDetailPrimaryActions(false, readButtonText, ::onReadButtonClick, downloadButton)
                     if (getDetailError.isNotBlank()) {
                         GalleryDetailErrorTip(error = getDetailError, onClick = onRetry)
                     } else if (galleryDetail != null) {
@@ -349,21 +356,7 @@ fun GalleryDetailContent(
                         onCategoryChipClick = ::onCategoryChipClick,
                         modifier = Modifier.width(dimensionResource(id = com.hippo.ehviewer.R.dimen.gallery_detail_card_landscape_width)).padding(vertical = keylineMargin),
                     )
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Spacer(modifier = modifier.height(16.dp))
-                        Button(
-                            onClick = ::onReadButtonClick,
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier.height(56.dp).padding(horizontal = 16.dp).width(192.dp),
-                        ) {
-                            Text(text = readButtonText, overflow = TextOverflow.Ellipsis, maxLines = 1)
-                        }
-                        Spacer(modifier = modifier.height(24.dp))
-                        downloadButton(Modifier.height(56.dp).padding(horizontal = 16.dp).width(192.dp))
-                    }
+                    GalleryDetailPrimaryActions(true, readButtonText, ::onReadButtonClick, downloadButton, Modifier.fillMaxSize())
                 }
             }
             item(

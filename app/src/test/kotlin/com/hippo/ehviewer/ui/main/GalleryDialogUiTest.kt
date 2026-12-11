@@ -53,7 +53,10 @@ import com.hippo.ehviewer.download.IncrementalSourcePreview
 import com.hippo.ehviewer.download.IncrementalStatus
 import com.hippo.ehviewer.ui.GalleryVersionTimelineNode
 import com.hippo.ehviewer.ui.IncrementalProgressDialog
-import com.hippo.ehviewer.ui.canAttemptIncrementalDownload
+import com.hippo.ehviewer.download.canAttemptIncrementalDownload
+import com.hippo.ehviewer.ui.VersionDownloadStatus
+import com.hippo.ehviewer.ui.VersionFavoriteStatus
+import com.hippo.ehviewer.ui.VersionStatusAction
 import com.hippo.ehviewer.ui.rememberGalleryVersionColumnWidth
 import com.hippo.ehviewer.ui.screen.SearchExpressionEditor
 import com.materialkolor.hct.Hct
@@ -143,9 +146,9 @@ class GalleryDialogUiTest {
         assertTrue(canAttemptIncrementalDownload(ref, ref.token, DownloadInfo.STATE_FAILED))
         assertFalse(canAttemptIncrementalDownload(ref, "different", DownloadInfo.STATE_NONE))
         assertFalse(canAttemptIncrementalDownload(GalleryVersionRef(1234L, null), null, DownloadInfo.STATE_NONE))
-        for (state in listOf(DownloadInfo.STATE_WAIT, DownloadInfo.STATE_DOWNLOAD, DownloadInfo.STATE_FINISH)) {
-            assertFalse(canAttemptIncrementalDownload(ref, ref.token, state))
-        }
+        assertTrue(canAttemptIncrementalDownload(ref, ref.token, DownloadInfo.STATE_WAIT))
+        assertTrue(canAttemptIncrementalDownload(ref, ref.token, DownloadInfo.STATE_DOWNLOAD))
+        assertFalse(canAttemptIncrementalDownload(ref, ref.token, DownloadInfo.STATE_FINISH))
         var attempts = 0
         compose.setContent {
             MaterialTheme {
@@ -159,11 +162,11 @@ class GalleryDialogUiTest {
                     solidAfter = false,
                     onNavigate = {},
                     onCopy = {},
-                    onIncremental = if (canAttemptIncrementalDownload(ref, null, DownloadInfo.STATE_NONE)) ({ attempts++ }) else null,
+                    statusAction = { VersionStatusAction(VersionDownloadStatus.Missing, VersionFavoriteStatus.Absent, { attempts++ }, {}) },
                 )
             }
         }
-        compose.onNodeWithContentDescription("Incremental download").performClick()
+        compose.onNodeWithContentDescription("Outside the download list · Not favorited").performClick()
         compose.runOnIdle { assertEquals(1, attempts) }
     }
 
@@ -199,7 +202,7 @@ class GalleryDialogUiTest {
         compose.onNodeWithText("Expected download").assertExists()
         compose.onNodeWithText("Reuse sources (1)").assertExists()
         compose.onNodeWithText("Local version").assertExists()
-        val heading = compose.onNodeWithText("Preview")
+        val heading = compose.onNodeWithText("Incremental download")
         val beforeScroll = heading.fetchSemanticsNode().boundsInRoot
         compose.onNodeWithText("Pause related downloads to reuse their saved pages").performScrollTo()
         assertEquals(beforeScroll, heading.fetchSemanticsNode().boundsInRoot)
@@ -346,22 +349,17 @@ class GalleryDialogUiTest {
                         solidAfter = false,
                         onNavigate = {},
                         onCopy = {},
-                        onIncremental = if (availability.value) ({ opens++ }) else null,
+                        statusAction = if (availability.value) ({ VersionStatusAction(VersionDownloadStatus.Missing, VersionFavoriteStatus.Absent, { opens++ }, {}) }) else null,
                     )
                 }
             }
         }
-        val action = compose.onNodeWithContentDescription("Incremental download")
+        val action = compose.onNodeWithContentDescription("Outside the download list · Not favorited")
         action.assertDoesNotExist()
         compose.runOnIdle { availability.value = true }
         action.assertExists()
-        compose.mainClock.autoAdvance = false
         action.performTouchInput { longClick() }
-        compose.mainClock.advanceTimeBy(200)
-        compose.onNodeWithText("Incremental download").assertExists()
-        assertEquals(0, opens)
-        compose.mainClock.advanceTimeBy(2_000)
-        compose.mainClock.autoAdvance = true
+        compose.runOnIdle { assertEquals(0, opens) }
         action.performClick()
         assertEquals(1, opens)
     }

@@ -140,12 +140,18 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
 
     internal suspend fun <T> withIncrementalSources(gids: Collection<Long>, action: suspend (Set<Long>) -> T): T = galleryWorkGate.withAvailableExports(gids, ::isGalleryIdle, action)
 
-    internal suspend fun pauseIncrementalSources(authorized: Set<GalleryVersionRef>, onPaused: (List<DownloadInfo>) -> Unit) {
+    internal suspend fun pauseForIncrementalDownload(
+        authorized: Set<GalleryVersionRef>,
+        expectedTarget: DownloadInfo? = null,
+        onPaused: (List<DownloadInfo>) -> Unit,
+    ) {
         if (authorized.isEmpty()) return
         val paused = queueRequestMutex.withLock {
             val selected = mutex.withLock {
                 val items = authorized.mapNotNull { ref ->
-                    mAllInfoMap[ref.gid]?.takeIf { it.token == ref.token && it.state.isQueuedDownload }
+                    mAllInfoMap[ref.gid]?.takeIf {
+                        it.token == ref.token && it.state.isQueuedDownload && (expectedTarget == null || it === expectedTarget)
+                    }
                 }
                 try {
                     stopRangeDownloadInternal(items.map { it.gid }.toLongArray())
@@ -688,30 +694,74 @@ object DownloadManager : OnSpiderListener, CoroutineScope {
     suspend fun deleteDownload(gid: Long, deleteFiles: Boolean = false) = deleteRangeDownload(longArrayOf(gid), deleteFiles)
 
     suspend fun deleteRangeDownload(gidList: LongArray, deleteFiles: Boolean = false) {
+        removeDownloads(gidList, deleteFiles)
+    }
+
+    internal suspend fun removeVersionDownload(selection: VersionDownloadSelection, deleteFiles: Boolean): VersionDownloadRemoval =
+        removeDownloads(longArrayOf(selection.ref.gid), deleteFiles, selection)
+
+    private suspend fun removeDownloads(
+        gidList: LongArray,
+        deleteFiles: Boolean,
+        selection: VersionDownloadSelection? = null,
+    ): VersionDownloadRemoval {
         val gids = gidList.toSet()
+        if (selection != null && !hasSelectedDownload(selection)) return VersionDownloadRemoval(false)
         IncrementalDownload.cancelFor(gids)
-        galleryWorkGate.withRemoval(gids) {
+        return galleryWorkGate.withRemoval(gids) {
             queueRequestMutex.withLock {
+                if (selection != null && !hasSelectedDownload(selection)) return@withLock VersionDownloadRemoval(false)
                 mutex.withLock { stopRangeDownloadInternal(gidList) }
-                if (deleteFiles) gids.forEach { SpiderQueen.stopSidecarWrites(it) }
+                val canDeleteFiles = deleteFiles && (selection == null || versionDirectoryMatches(selection))
+                if (canDeleteFiles) gids.forEach { SpiderQueen.stopSidecarWrites(it) }
                 val removed = sortMutex.withLock {
-                    val items = gids.mapNotNull(mAllInfoMap::get)
+                    val items = gids.mapNotNull(mAllInfoMap::get).filter { selection == null || hasSelectedDownload(selection) }
                     EhDB.removeDownloadInfo(items)
                     items.forEach { mAllInfoMap.remove(it.gid) }
                     allInfoList.removeAll(items.toSet())
                     items
                 }
+                var filesRemoved = false
                 for (info in removed) {
-                    if (deleteFiles) {
-                        info.downloadDir?.delete()
-                        info.tempDownloadDir?.delete()
-                        EhDB.removeDownloadDirname(info.gid)
+                    if (canDeleteFiles) {
+                        if (selection == null) {
+                            deleteDownloadFiles(info, info.downloadDir)
+                            filesRemoved = true
+                        } else if (selection.root == downloadLocation && info.dirname == selection.dirname) {
+                            // Keep the confirmed root even if settings change during the I/O.
+                            val directory = selection.dirname?.let { selection.root / it }
+                            filesRemoved = runSuspendCatching { deleteDownloadFiles(info, directory) }
+                                .onFailure { logcat(it) }.isSuccess
+                        }
                     }
                     mutableNotifyFlow.emit(info)
                 }
-                ensureDownload()
+                if (selection == null) {
+                    ensureDownload()
+                } else {
+                    runSuspendCatching { ensureDownload() }.onFailure { logcat(it) }
+                }
+                VersionDownloadRemoval(removed.isNotEmpty(), filesRemoved)
             }
         }
+    }
+
+    private fun hasSelectedDownload(selection: VersionDownloadSelection): Boolean =
+        mAllInfoMap[selection.ref.gid] === selection.entry && selection.entry.token == selection.ref.token
+
+    private suspend fun versionDirectoryMatches(selection: VersionDownloadSelection): Boolean {
+        val (ref, _, root, dirname) = selection
+        if (root != downloadLocation || !root.isDirectory || selection.entry.dirname != dirname || EhDB.getDownloadDirname(ref.gid) != dirname) return false
+        if (dirname == null) return true
+        val directory = root / dirname
+        if (directory.parent != root || directory.name != dirname || EhDB.directoryOwnedByAnotherDownload(dirname, ref.gid)) return false
+        return !directory.exists() || matchesDownloadDirectory(root, selection.entry, directory)
+    }
+
+    private suspend fun deleteDownloadFiles(info: DownloadInfo, directory: Path?) {
+        directory?.delete()
+        info.tempDownloadDir?.delete()
+        EhDB.removeDownloadDirname(info.gid)
     }
 
     suspend fun sortDownloads(mode: SortMode) = sortMutex.withLock {
@@ -1132,5 +1182,8 @@ var downloadLocation: Path
 val DownloadInfo.downloadDir get() = dirname?.let { downloadLocation / it }
 val DownloadInfo.archiveFile get() = downloadDir?.run { completedArchive("$gid.cbz") ?: completedArchive("$gid.zip") }
 val GalleryInfo.tempDownloadDir get() = AppConfig.externalTempPersistDir?.let { it / "$gid" }
+
+internal data class VersionDownloadSelection(val ref: GalleryVersionRef, val entry: DownloadInfo, val root: Path, val dirname: String?)
+internal data class VersionDownloadRemoval(val removed: Boolean, val filesRemoved: Boolean = false)
 
 internal val Int.isQueuedDownload get() = this == DownloadInfo.STATE_WAIT || this == DownloadInfo.STATE_DOWNLOAD

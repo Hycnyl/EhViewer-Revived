@@ -950,4 +950,23 @@
     <string name="incremental_all_local">全部页面已在本地，可用普通下载完成登记或归档。</string>
     <string name="incremental_plan_changed">复用计划已更新，请核对后继续。</string>
     <string name="incremental_destination_changed">目标画廊或下载目录已变更，请重新开始。</string>
+    <string name="incremental_target_paused">目标下载已暂停。选择普通下载可继续。</string>
+    <string name="incremental_target_finished">目标画廊已下载完成。</string>
+    <string name="gallery_switch_to_normal">切换到普通下载</string>
+    <string name="gallery_switch_to_incremental">切换到增量下载</string>
+    <string name="version_download_missing">未加入下载列表</string>
+    <string name="version_download_incomplete">下载未完成</string>
+    <string name="version_download_unknown">下载状态未知</string>
+    <string name="version_favorite_absent">未收藏</string>
+    <string name="version_favorite_present">已收藏</string>
+    <string name="version_favorite_unknown">收藏状态未知</string>
+    <string name="version_combined_status">%1$s · %2$s</string>
+    <string name="version_status_hint">%1$s。长按清理。</string>
+    <string name="version_cleanup">清理此版本</string>
+    <string name="version_remove_download">移除下载项</string>
+    <string name="version_remove_local_favorite">取消本地收藏</string>
+    <string name="version_remove_cloud_favorite">取消云端收藏</string>
+    <string name="version_checking_favorite">正在确认收藏状态…</string>
+    <string name="version_cleanup_success">已完成：%1$s</string>
+    <string name="version_cleanup_failure">未完成：%1$s</string>
 </resources>

@@ -54,7 +54,7 @@ fun GalleryNewerVersionsBottomSheet(detail: GalleryDetail, onNavigate: (String) 
     val state by loader.state.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(loader) { loader.load() }
-    val incremental = incrementalVersionActions(detail, versionData::incrementalCandidates)
+    val actions = rememberGalleryVersionActions(detail.galleryInfo, versionData::incrementalCandidates)
     val visible = state.orderedGids.mapNotNull(state.nodes::get)
     val width = rememberGalleryVersionColumnWidth(visible.mapNotNull { it.posted }.maxByOrNull(String::length))
     LazyColumn(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues() + PaddingValues(12.dp)) {
@@ -100,7 +100,7 @@ fun GalleryNewerVersionsBottomSheet(detail: GalleryDetail, onNavigate: (String) 
                 onNavigate = onNavigate,
                 onCopy = { value -> value?.let { addTextToClipboard(it, true) } },
                 navigateOnCardClick = true,
-                onIncremental = incremental(node),
+                statusAction = { actions(node) },
             )
         }
         item("footer") { GalleryVersionFooter() }

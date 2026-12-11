@@ -55,6 +55,12 @@ object EhDB {
         addMigrations(Schema17to18())
     }
 
+    internal suspend fun findGalleryInfo(gid: Long) = db.galleryDao().load(gid)
+
+    internal fun observeGalleryInfo(gid: Long) = db.galleryDao().observe(gid)
+
+    internal fun observeLocalFavorite(gid: Long) = db.localFavoritesDao().observeContains(gid)
+
     suspend fun putGalleryInfo(galleryInfo: GalleryEntity) {
         db.galleryDao().upsert(galleryInfo)
     }
@@ -183,6 +189,15 @@ object EhDB {
         deleteGalleryInfo(galleryInfo.asEntity())
     }
 
+    internal suspend fun removeVersionLocalFavorite(info: GalleryInfo): Boolean = db.useWriterConnection { connection ->
+        connection.immediateTransaction {
+            if (!containLocalFavorites(info.gid)) return@immediateTransaction true
+            if (db.galleryDao().load(info.gid)?.token != info.token) return@immediateTransaction false
+            removeLocalFavorites(info)
+            true
+        }
+    }
+
     suspend fun removeLocalFavorites(galleryInfoList: Collection<GalleryInfo>) {
         galleryInfoList.forEach {
             removeLocalFavorites(it)
@@ -272,9 +287,9 @@ object EhDB {
         db.historyDao().upsert(HistoryInfo(galleryInfo.gid))
     }
 
-    suspend fun updateFavoriteSlot(gid: Long, slot: Int) {
+    suspend fun updateFavoriteSlot(gid: Long, slot: Int, token: String? = null) {
         val dao = db.galleryDao()
-        dao.load(gid)?.let {
+        dao.load(gid)?.takeIf { token == null || it.token == token }?.let {
             it.favoriteSlot = slot
             dao.update(it)
         }

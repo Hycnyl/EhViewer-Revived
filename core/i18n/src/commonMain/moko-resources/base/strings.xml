@@ -968,4 +968,23 @@
     <string name="incremental_all_local">All pages are already local. A normal download can finish the entry or archive.</string>
     <string name="incremental_plan_changed">The reuse plan changed. Review it before continuing.</string>
     <string name="incremental_destination_changed">The target gallery or download directory changed. Start again.</string>
+    <string name="incremental_target_paused">The target download was paused. Choose ordinary download to resume it.</string>
+    <string name="incremental_target_finished">The target finished downloading.</string>
+    <string name="gallery_switch_to_normal">Switch to ordinary download</string>
+    <string name="gallery_switch_to_incremental">Switch to incremental download</string>
+    <string name="version_download_missing">Outside the download list</string>
+    <string name="version_download_incomplete">Download incomplete</string>
+    <string name="version_download_unknown">Download status unknown</string>
+    <string name="version_favorite_absent">Not favorited</string>
+    <string name="version_favorite_present">Favorited</string>
+    <string name="version_favorite_unknown">Favorite status unknown</string>
+    <string name="version_combined_status">%1$s · %2$s</string>
+    <string name="version_status_hint">%1$s. Long press to clean up.</string>
+    <string name="version_cleanup">Clean up this version</string>
+    <string name="version_remove_download">Remove download entry</string>
+    <string name="version_remove_local_favorite">Remove local favorite</string>
+    <string name="version_remove_cloud_favorite">Remove cloud favorite</string>
+    <string name="version_checking_favorite">Checking favorite status…</string>
+    <string name="version_cleanup_success">Completed: %1$s</string>
+    <string name="version_cleanup_failure">Could not complete: %1$s</string>
 </resources>

@@ -11,11 +11,13 @@ import com.ehviewer.core.files.SystemFileSystem
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.openFileDescriptor
+import com.ehviewer.core.files.read
 import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.files.toUri
 import com.ehviewer.core.files.write
 import com.ehviewer.core.model.BaseGalleryInfo
 import com.hippo.ehviewer.EhApplication.Companion.imageCache
+import com.hippo.ehviewer.EhDB
 import com.hippo.ehviewer.Settings
 import com.hippo.ehviewer.client.data.GalleryVersionNode
 import com.hippo.ehviewer.client.data.GalleryVersionRef
@@ -28,9 +30,14 @@ import com.hippo.ehviewer.download.IncrementalDownload
 import com.hippo.ehviewer.download.IncrementalPhase
 import com.hippo.ehviewer.download.IncrementalRequest
 import com.hippo.ehviewer.download.IncrementalStatus
+import com.hippo.ehviewer.download.VersionDownloadSelection
 import com.hippo.ehviewer.download.downloadLocation
 import com.hippo.ehviewer.download.tempDownloadDir
 import com.hippo.ehviewer.jni.archiveFdBatch
+import com.hippo.ehviewer.ui.VersionCleanupChoice
+import com.hippo.ehviewer.ui.VersionCleanupTarget
+import com.hippo.ehviewer.ui.VersionFavorites
+import com.hippo.ehviewer.ui.cleanVersion
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
@@ -50,6 +57,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -107,6 +115,167 @@ class IncrementalDownloadTest {
 
     private suspend fun awaitPhase(target: BaseGalleryInfo, phase: IncrementalPhase, after: Int = -1): IncrementalStatus = withTimeout(25_000) {
         checkNotNull(IncrementalDownload.state.first { it != null && it.target.gid == target.gid && it.phase == phase && it.decisionId > after })
+    }
+
+    @Test
+    fun runningTargetKeepsDownloadingUntilTheUserConfirms() = transferOrdinaryTarget(queued = false)
+
+    @Test
+    fun waitingTargetCanEnterIncrementalWhileTheQueueIsBusy() = transferOrdinaryTarget(queued = true)
+
+    private fun transferOrdinaryTarget(queued: Boolean) = runBlocking(Dispatchers.IO) {
+        val preferences = Settings.snapshot()
+        val oldDelay = preferences[Settings.downloadDelay]
+        val oldThreads = preferences[Settings.multiThreadDownload]
+        val oldFormat = preferences[Settings.saveAsCbz]
+        Settings.withMutableSnapshot {
+            it[Settings.downloadDelay] = 120_000
+            it[Settings.multiThreadDownload] = 1
+            it[Settings.saveAsCbz] = false
+        }
+        val source = gallery("Source with the two missing pages", 2)
+        val target = gallery("Partly downloaded target", 3)
+        val blocker = gallery("Earlier queue entry", 1).takeIf { queued }
+        val sourceDir = register(source)
+        val targetDir = register(target)
+        val original = checkNotNull(DownloadManager.getDownloadInfo(target.gid))
+        val tokens = listOf("1111111111", "2222222222", "3333333333")
+        val bytes = List(3) { png(it + 41) }
+        val expected = if (queued) DownloadInfo.STATE_WAIT else DownloadInfo.STATE_DOWNLOAD
+        try {
+            for (page in 0..1) (sourceDir / perFilename(page, "png")).write { write(bytes[page + 1]) }
+            SpiderInfo(source.gid, source.token, 2, mutableMapOf(0 to tokens[1], 1 to tokens[2])).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            (targetDir / perFilename(0, "png")).write { write(bytes[0]) }
+            SpiderInfo(target.gid, target.token, 3, tokens.withIndex().associate { it.index to it.value }.toMutableMap()).write(targetDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            if (blocker != null) {
+                val dir = register(blocker)
+                SpiderInfo(blocker.gid, blocker.token, 1, mutableMapOf(0 to "4444444444")).write(dir / SpiderQueen.SPIDER_INFO_FILENAME)
+                DownloadManager.startDownload(blocker, null)
+                awaitDownloadState(blocker, DownloadInfo.STATE_DOWNLOAD)
+            }
+            DownloadManager.startDownload(target, null)
+            awaitDownloadState(target, expected)
+
+            assertTrue(IncrementalDownload.start(request(target, source)) { _, _, _, _, _ -> error("Unexpected metadata request") })
+            val cancelledReview = awaitPreview(target)
+            assertEquals(2, cancelledReview.preview?.planned)
+            assertEquals(expected, original.state)
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            assertEquals(IncrementalPhase.Cancelled, IncrementalDownload.state.value?.phase)
+            assertEquals(expected, original.state)
+            assertFalse((targetDir / perFilename(1, "png")).exists())
+
+            assertTrue(IncrementalDownload.start(request(target, source)) { _, _, _, _, _ -> error("Unexpected metadata request") })
+            approvePreview(target)
+            val queuedStatus = awaitPhase(target, IncrementalPhase.Queued)
+            assertTrue(queuedStatus.targetPaused)
+            assertEquals(2, queuedStatus.reused)
+            assertEquals(0, queuedStatus.remaining)
+            assertSame(original, DownloadManager.getDownloadInfo(target.gid))
+            assertEquals(targetDir.name, original.dirname)
+            assertEquals(null, original.label)
+            bytes.forEachIndexed { page, image -> assertArrayEquals(image, (targetDir / perFilename(page, "png")).read { readByteArray() }) }
+            if (blocker != null) DownloadManager.stopDownload(blocker.gid)
+            awaitDownloadState(target, DownloadInfo.STATE_FINISH)
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            if (blocker != null) DownloadManager.deleteDownload(blocker.gid, deleteFiles = true)
+            DownloadManager.deleteDownload(target.gid, deleteFiles = true)
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+            Settings.withMutableSnapshot {
+                it[Settings.downloadDelay] = oldDelay
+                it[Settings.multiThreadDownload] = oldThreads
+                it[Settings.saveAsCbz] = oldFormat
+            }
+        }
+    }
+
+    @Test
+    fun targetFinishingDuringReviewEndsTheIncrementalTask() = runBlocking(Dispatchers.IO) {
+        val oldFormat = Settings.snapshot()[Settings.saveAsCbz]
+        selectDownloadFormat(false)
+        val source = gallery("Same single page", 1)
+        val target = gallery("Finishes before confirmation", 1)
+        val sourceDir = register(source)
+        val targetDir = register(target)
+        try {
+            val tokens = mapOf(0 to "1111111111")
+            (sourceDir / perFilename(0, "png")).write { write(png(56)) }
+            SpiderInfo(source.gid, source.token, 1, tokens.toMutableMap()).write(sourceDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            SpiderInfo(target.gid, target.token, 1, tokens.toMutableMap()).write(targetDir / SpiderQueen.SPIDER_INFO_FILENAME)
+            assertTrue(IncrementalDownload.start(request(target, source)) { _, _, _, _, _ -> error("Unexpected metadata request") })
+            val original = awaitPreview(target)
+            (targetDir / perFilename(0, "png")).write { write(png(57)) }
+            DownloadManager.startDownload(target, null)
+            awaitDownloadState(target, DownloadInfo.STATE_FINISH)
+            val finished = awaitPhase(target, IncrementalPhase.TargetFinished)
+            assertFalse(finished.targetPaused)
+            assertFalse(IncrementalDownload.approve(original, label = null, pauseSources = false))
+            assertArrayEquals(png(57), (targetDir / perFilename(0, "png")).read { readByteArray() })
+        } finally {
+            IncrementalDownload.cancel()
+            IncrementalDownload.awaitCompletion()
+            DownloadManager.deleteDownload(target.gid, deleteFiles = true)
+            DownloadManager.deleteDownload(source.gid, deleteFiles = true)
+            selectDownloadFormat(oldFormat)
+        }
+    }
+
+    @Test
+    fun versionCleanupReusesDownloadAndLocalFavoriteRemoval() = runBlocking(Dispatchers.IO) {
+        val book = gallery("Local download and favorite", 1)
+        val dir = register(book)
+        val image = dir / perFilename(0, "png")
+        val ref = GalleryVersionRef(book.gid, book.token)
+        fun selection() = VersionCleanupTarget(
+            ref, book, VersionDownloadSelection(ref, checkNotNull(DownloadManager.getDownloadInfo(book.gid)), downloadLocation, dir.name),
+        )
+        try {
+            val bytes = png(61)
+            image.write { write(bytes) }
+            EhDB.putLocalFavorites(book)
+
+            val unstarred = cleanVersion(selection(), VersionFavorites(local = true), VersionCleanupChoice(false, false, true))
+            assertEquals(1, unstarred.succeeded.size)
+            assertTrue(unstarred.failed.isEmpty())
+            assertFalse(EhDB.containLocalFavorites(book.gid))
+            assertTrue(DownloadManager.containDownloadInfo(book.gid))
+            assertTrue(image.exists())
+
+            val originalSelection = selection()
+            val retained = cleanVersion(originalSelection, VersionFavorites(), VersionCleanupChoice(true, false, false))
+            assertEquals(1, retained.succeeded.size)
+            assertTrue(retained.failed.isEmpty())
+            assertFalse(DownloadManager.containDownloadInfo(book.gid))
+            assertArrayEquals(bytes, image.read { readByteArray() })
+
+            assertTrue(DownloadManager.restoreFromDirectory(downloadLocation, book, dir.name))
+            EhDB.putLocalFavorites(book)
+            val stale = cleanVersion(originalSelection, VersionFavorites(local = true), VersionCleanupChoice(true, false, false))
+            assertTrue(stale.succeeded.isEmpty())
+            assertEquals(1, stale.failed.size)
+            assertTrue(DownloadManager.containDownloadInfo(book.gid))
+            assertTrue(image.exists())
+
+            val all = cleanVersion(selection(), VersionFavorites(local = true), VersionCleanupChoice(true, true, true))
+            assertEquals(3, all.succeeded.size)
+            assertTrue(all.failed.isEmpty())
+            assertFalse(DownloadManager.containDownloadInfo(book.gid))
+            assertFalse(EhDB.containLocalFavorites(book.gid))
+            assertFalse(dir.exists())
+        } finally {
+            if (EhDB.containLocalFavorites(book.gid)) EhDB.removeLocalFavorites(book)
+            if (DownloadManager.containDownloadInfo(book.gid)) DownloadManager.deleteDownload(book.gid, deleteFiles = true)
+            if (dir.exists()) SystemFileSystem.deleteRecursively(dir)
+        }
+    }
+
+    private suspend fun awaitDownloadState(book: BaseGalleryInfo, expected: Int) {
+        withTimeout(25_000) {
+            while (DownloadManager.getDownloadState(book.gid) != expected) delay(30)
+        }
     }
 
     @Test

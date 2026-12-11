@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ fun LabeledCheckbox(
     label: String,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     indication: Indication? = LocalIndication.current,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = modifier
@@ -31,11 +33,13 @@ fun LabeledCheckbox(
             .clickable(
                 interactionSource = interactionSource,
                 indication = indication,
+                enabled = enabled,
             ) { onCheckedChange(!checked) }
             .padding(end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Text(text = label)
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
+        val color = LocalContentColor.current
+        Text(text = label, color = if (enabled) color else color.copy(alpha = 0.38f))
     }
 }

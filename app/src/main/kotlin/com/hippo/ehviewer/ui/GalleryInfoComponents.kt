@@ -99,12 +99,13 @@ internal fun GalleryInfoTitle(
     secondary: Boolean = false,
     scrollable: Boolean = true,
     onClickLabel: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val style = if (secondary) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall
     val maxHeight = with(LocalDensity.current) { style.lineHeight.toDp() * 2 }
     Text(
         value.text,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
             .then(if (scrollable) Modifier.heightIn(max = maxHeight).verticalScroll(rememberScrollState()) else Modifier)
             .then(
                 if (onClick != null) {
