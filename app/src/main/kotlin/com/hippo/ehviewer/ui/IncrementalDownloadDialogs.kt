@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -156,8 +156,11 @@ internal fun IncrementalTaskDialog(status: IncrementalStatus, dismiss: () -> Uni
                         Toast.makeText(context, R.string.incremental_destination_changed, Toast.LENGTH_SHORT).show()
                     } else if (IncrementalDownload.downloadNormally(status)) {
                         with(context) {
-                            if (current == null) DownloadService.startDownload(target, label)
-                            else DownloadService.startRangeDownload(longArrayOf(target.gid))
+                            if (current == null) {
+                                DownloadService.startDownload(target, label)
+                            } else {
+                                DownloadService.startRangeDownload(longArrayOf(target.gid))
+                            }
                         }
                         dismiss()
                     }

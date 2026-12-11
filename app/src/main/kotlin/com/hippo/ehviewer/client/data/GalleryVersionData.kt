@@ -90,8 +90,12 @@ internal class GalleryVersionData(
         val complete = listing?.found == true && expected.all { ref ->
             listed.any { it.ref.gid == ref.gid && (!ref.canRequest || it.ref == ref) }
         }
-        val known = if (complete) emptyList() else rows.values.mapNotNull { row ->
-            row.node?.takeIf { firstOf(it.ref) == first }
+        val known = if (complete) {
+            emptyList()
+        } else {
+            rows.values.mapNotNull { row ->
+                row.node?.takeIf { firstOf(it.ref) == first }
+            }
         }
         return incrementalDiscovery(
             target,

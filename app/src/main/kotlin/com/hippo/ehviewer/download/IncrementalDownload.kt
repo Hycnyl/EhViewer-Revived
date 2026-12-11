@@ -311,10 +311,11 @@ internal object IncrementalDownload {
                 }
                 checkpoint()
                 update(IncrementalPhase.Rechecking)
-                when (val outcome = recheckAndCopy(target, root, prepared, preview, approval, checkpoint) { items ->
+                val outcome = recheckAndCopy(target, root, prepared, preview, approval, checkpoint) { items ->
                     items.mapTo(paused) { GalleryVersionRef(it.gid, it.token) }
                     mutableState.update { it?.copy(pausedSources = paused.size) }
-                }) {
+                }
+                when (outcome) {
                     is IncrementalExecution.Review -> {
                         prepared = outcome.prepared
                         planChanged = true
@@ -401,7 +402,9 @@ internal object IncrementalDownload {
         val sources = refreshSources(root, prepared.sources, checkpoint)
         val plan = makePlan(info, existing, sources, checkpoint, filePresent)
         val checked = prepared.copy(targetLocal = targetLocal, sources = sources, plan = plan)
-        val newlyQueued = checked.sourcePreviews().filter { it.state.isQueuedDownload }.mapTo(mutableSetOf()) { it.ref }
+        val matched = plan.sourceIds
+        val newlyQueued = sources.asSequence().map { it.snapshot }.filter { it.entry.gid in matched && it.entry.state.isQueuedDownload }
+            .mapTo(mutableSetOf()) { it.node.ref }
         val unapproved = newlyQueued - approval.pause
         val excluded = unapproved.mapTo(mutableSetOf()) { it.gid }
         val estimate = IncrementalEstimate(info.authoritativePages, existing.size, plan.countWithout(excluded))
@@ -411,7 +414,7 @@ internal object IncrementalDownload {
         }
 
         if (root != downloadLocation) throw IncrementalDestinationChanged()
-        val usable = plan.sourceIds - excluded
+        val usable = matched - excluded
         val selected = sources.filter { it.snapshot.entry.gid in usable }
         DownloadManager.pauseIncrementalSources(approval.pause.filterTo(mutableSetOf()) { it.gid in usable }, onPaused)
         DownloadManager.withIncrementalSources(usable) sourceClaim@{ held ->
@@ -460,16 +463,20 @@ internal object IncrementalDownload {
 
             val ready = findIncrementalTargetPages(info, directory, temporary, checkpoint)
             val books = claimed.mapNotNull { it.book }
-            val executionPlan = if (ready == securedPlan.existing) securedPlan else buildReusePlan(
-                info,
-                ready,
-                books,
-                cacheAvailable = { gid, page ->
-                    checkpoint()
-                    hasIncrementalCachedPage(gid, page)
-                },
-                approvedPages = securedPlan.matches,
-            ).withAvailableLoosePages(filePresent)
+            val executionPlan = if (ready == securedPlan.existing) {
+                securedPlan
+            } else {
+                buildReusePlan(
+                    info,
+                    ready,
+                    books,
+                    cacheAvailable = { gid, page ->
+                        checkpoint()
+                        hasIncrementalCachedPage(gid, page)
+                    },
+                    approvedPages = securedPlan.matches,
+                ).withAvailableLoosePages(filePresent)
+            }
             val copy = if (executionPlan.matchCount == 0) {
                 IncrementalCopyResult(0, ready.size, info.authoritativePages)
             } else {

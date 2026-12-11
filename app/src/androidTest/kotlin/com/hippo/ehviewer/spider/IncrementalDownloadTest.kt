@@ -208,6 +208,12 @@ class IncrementalDownloadTest {
             assertEquals(2, preview.planned)
             assertEquals(3, preview.estimate(false).download)
             assertFalse(IncrementalDownload.approve(original, label = null, pauseSources = false))
+
+            for (page in 0 until 2) (sourceDir / perFilename(page, "png")).delete()
+            assertTrue(IncrementalDownload.approve(revised, label = null, pauseSources = false))
+            val noReuse = awaitPhase(target, IncrementalPhase.Review, revised.decisionId)
+            assertEquals(0, noReuse.preview?.planned)
+            assertEquals(5, noReuse.preview?.estimate(false)?.download)
             assertFalse(DownloadManager.containDownloadInfo(target.gid))
             assertFalse(targetDir.exists())
         } finally {
