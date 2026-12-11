@@ -11,7 +11,6 @@ import com.ehviewer.core.files.SystemFileSystem
 import com.ehviewer.core.files.delete
 import com.ehviewer.core.files.exists
 import com.ehviewer.core.files.openFileDescriptor
-import com.ehviewer.core.files.read
 import com.ehviewer.core.files.toOkioPath
 import com.ehviewer.core.files.toUri
 import com.ehviewer.core.files.write
@@ -53,7 +52,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okio.Path
 import okio.Path.Companion.toOkioPath
-import okio.buffer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,7 +199,7 @@ class IncrementalDownloadTest {
             assertSame(original, DownloadManager.getDownloadInfo(target.gid))
             assertEquals(targetDir.name, original.dirname)
             assertEquals(label, original.label)
-            bytes.forEachIndexed { page, image -> assertArrayEquals(image, (targetDir / perFilename(page, "png")).read { buffer().readByteArray() }) }
+            bytes.forEachIndexed { page, image -> assertArrayEquals(image, (targetDir / perFilename(page, "png")).withRescueInput { it.readBytes() }) }
             if (blocker != null) DownloadManager.stopDownload(blocker.gid)
             awaitDownloadState(target, DownloadInfo.STATE_FINISH)
         } finally {
@@ -240,7 +238,7 @@ class IncrementalDownloadTest {
             val finished = awaitPhase(target, IncrementalPhase.TargetFinished)
             assertFalse(finished.targetPaused)
             assertFalse(IncrementalDownload.approve(original, label = null, pauseSources = false))
-            assertArrayEquals(png(57), (targetDir / perFilename(0, "png")).read { buffer().readByteArray() })
+            assertArrayEquals(png(57), (targetDir / perFilename(0, "png")).withRescueInput { it.readBytes() })
         } finally {
             IncrementalDownload.cancel()
             IncrementalDownload.awaitCompletion()
@@ -278,7 +276,7 @@ class IncrementalDownloadTest {
             assertEquals(1, retained.succeeded.size)
             assertTrue(retained.failed.isEmpty())
             assertFalse(DownloadManager.containDownloadInfo(book.gid))
-            assertArrayEquals(bytes, image.read { buffer().readByteArray() })
+            assertArrayEquals(bytes, image.withRescueInput { it.readBytes() })
 
             assertTrue(DownloadManager.restoreFromDirectory(downloadLocation, book, dir.name))
             EhDB.putLocalFavorites(book)

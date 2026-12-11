@@ -42,7 +42,7 @@ jobs:
           exit 1
       - name: Check GND, page matching and the confirmation controls
         run: |
-          ./gradlew :app:testDefaultDebugUnitTest \
+          ./gradlew :app:compileDefaultDebugAndroidTestKotlin :app:testDefaultDebugUnitTest \
             --tests '*IncrementalVersionDiscoveryTest' \
             --tests '*IncrementalVersionUiTest' \
             --tests '*GalleryDownloadButtonTest' \
