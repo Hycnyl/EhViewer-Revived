@@ -98,15 +98,22 @@ jobs:
           device = Path("app/build/outputs/androidTest-results")
           expected = set(os.environ["EXPECTED_ANDROID_CASES"].split())
           seen = set()
+          failures = []
           for root in (unit, device):
               for report in root.rglob("*.xml"):
                   for case in ET.parse(report).iter("testcase"):
                       name = case.get("name")
                       errors = case.findall("failure") + case.findall("error") + case.findall("skipped")
-                      assert not errors, (name, [error.attrib for error in errors])
-                      print("PASS", name)
-                      if root == device:
-                          seen.add(name)
+                      if errors:
+                          failures.append(name)
+                          for error in errors:
+                              print("FAIL", name, error.get("message", ""))
+                              print((error.text or "")[:4500])
+                      else:
+                          print("PASS", name)
+                          if root == device:
+                              seen.add(name)
+          assert not failures, failures
           assert expected <= seen, f"Missing Android tests: {expected - seen}"
           PY
       - uses: actions/upload-artifact@v7.0.2

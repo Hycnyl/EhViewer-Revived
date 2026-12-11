@@ -3,7 +3,6 @@ package com.hippo.ehviewer.ui
 
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -243,7 +242,7 @@ internal fun IncrementalProgressDialog(
             }
         },
         confirmButton = {
-            FlowRow(Modifier.fillMaxWidth().animateContentSize(tween(140)), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
                 when {
                     status.canRunInBackground -> {
                         TextButton(onClick = dismiss) { Text(stringResource(R.string.incremental_run_in_background)) }

@@ -101,7 +101,9 @@ internal class GalleryVersionData(
             target,
             listOf(GalleryVersionNode(first)) + listed + known,
             if (complete) null else IncrementalDiscoveryIssue.Gnd,
-        )
+        ).also { discovery ->
+            if (discovery.issue != null && listing?.found == true) lists.remove(first, listing)
+        }
     }
 
     private fun incrementalDiscovery(

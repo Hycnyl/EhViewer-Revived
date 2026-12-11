@@ -102,11 +102,12 @@ class IncrementalVersionDiscoveryTest {
                 when (++calls) {
                     1 -> throw IOException("Fixture network failure")
                     2 -> GalleryVersionCandidates(found = false)
+                    3 -> GalleryVersionCandidates(found = true)
                     else -> GalleryVersionCandidates(true, listOf(GalleryVersionNode(middle)))
                 }
             },
         )
-        repeat(2) {
+        repeat(3) {
             val partial = data.incrementalCandidates(middle)
             assertEquals(IncrementalDiscoveryOutcome.Partial, partial.outcome)
             assertEquals(IncrementalDiscoveryIssue.Gnd, partial.issue)
