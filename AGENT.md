@@ -95,12 +95,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。增量下载改动用 `incremental-download.yml` 检查 GND、预览确认和离线复用，可作为正式发布的专项验证。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 1.17.41 / 180116 专项已通过，源码 `2e2374464c912897d721fbf0ed9dc57aeb720763` 已推送 main。GND 重试/取消、Step 布局、零匹配、目标全在本地、重新批准及普通/SAF/CBZ 复制都经专项验证，下一步正式构建、签名和发布。[专项结果](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48705905492)
-- 正式构建已通过 Release Kotlin、依赖及格式检查，正在生成两套离线 Profile。专项结果为 14 项 JVM/Compose、10 项离线 Android 全通过。Profile 与五种 ABI 产物完成后核对 Artifact 并签名。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48706845396)
-- 新生成的 Baseline/Startup Profile 已通过两套阅读器覆盖校验，正在构建五种 ABI 的正式 APK。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48706845396)
-- 五种未签名 APK 已构建，已核对源码一致性并登记 Artifact `16486322026` 的 SHA-256。一次性签名交接分支 `sign-release-1.17.41` 已启动，会复核下载字节及正式证书。[正式构建](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48706845396)
-- 五种 APK 已完成 V2/V3 正式签名与核对，已交接发布，正在检查 API 26、33、36 安装、1.17.40 覆盖升级与公开下载摘要。[签名](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48711298877) · [发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48711396140)
-- 1.17.41 已正式发布，V2/V3、三个 Android 版本的安装、1.17.40 覆盖升级及七份公开文件大小和 SHA-256 已核对。正在清理本轮临时分支和 AGENT.md 缓存章节。[正式发布](https://github.com/Hycnyl/EhViewer-Revived/releases/tag/v1.17.41) · [发布验证](https://github.com/Hycnyl/EhViewer-Revived/actions/runs/48711396140)
