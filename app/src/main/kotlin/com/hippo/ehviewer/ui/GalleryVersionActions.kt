@@ -324,7 +324,7 @@ internal suspend fun cleanVersion(
     if (choice.removeDownload) {
         val removed = runSuspendCatching {
             target.download?.takeIf { compatible() }?.let { DownloadManager.removeVersionDownload(it, choice.deleteFiles) }
-        }.onFailure { logcat(it) }.getOrNull()
+        }.onFailure { logcat("GalleryVersionCleanup", it) }.getOrNull()
         result(VersionCleanupOperation.Download, removed?.removed == true)
         if (choice.deleteFiles) result(VersionCleanupOperation.Files, removed?.filesRemoved == true)
     }
@@ -334,11 +334,11 @@ internal suspend fun cleanVersion(
             val success = runSuspendCatching {
                 check(compatible() && Settings.hasSignedIn.value)
                 removeCloud(target.gallery)
-            }.onFailure { logcat(it) }.isSuccess
+            }.onFailure { logcat("GalleryVersionCleanup", it) }.isSuccess
             result(VersionCleanupOperation.CloudFavorite, success)
         }
         if (favorites.local == true) {
-            val success = runSuspendCatching { compatible() && EhDB.removeVersionLocalFavorite(target.gallery) }.onFailure { logcat(it) }.getOrDefault(false)
+            val success = runSuspendCatching { compatible() && EhDB.removeVersionLocalFavorite(target.gallery) }.onFailure { logcat("GalleryVersionCleanup", it) }.getOrDefault(false)
             if (success) {
                 if (target.gallery.favoriteSlot == LOCAL_FAVORITED) target.gallery.favoriteSlot = NOT_FAVORITED
                 FavouriteStatusRouter.notify(target.gallery)
@@ -375,7 +375,7 @@ private fun VersionCleanupRequest(
                     val detail = EhEngine.getGalleryDetail(checkNotNull(target.ref.galleryUrl()))
                     check(detail.gid == target.ref.gid && detail.token == target.ref.token)
                     cloudSlot(detail.favoriteSlot)
-                }.onFailure { logcat(it) }.getOrNull()
+                }.onFailure { logcat("GalleryVersionCleanup", it) }.getOrNull()
             }
             onlineSlot = slot
             if (slot != null) onCloudVerified(slot)
@@ -395,6 +395,7 @@ private fun VersionCleanupRequest(
             working = true
             scope.launch {
                 val outcome = withContext(Dispatchers.IO) { cleanVersion(target, favorites, choice) }
+                if (R.string.version_remove_cloud_favorite in outcome.succeeded) onCloudVerified(NOT_FAVORITED)
                 val message = buildList {
                     if (outcome.succeeded.isNotEmpty()) {
                         add(context.getString(R.string.version_cleanup_success, outcome.succeeded.joinToString(" · ") { context.getString(it) }))

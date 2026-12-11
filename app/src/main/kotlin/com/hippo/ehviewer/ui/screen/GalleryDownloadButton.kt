@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.DownloadInfo
@@ -84,14 +85,15 @@ internal fun GalleryDownloadButton(
                         onClick = if (incrementalMode) checkNotNull(onOpenIncremental) else onClick,
                     )
                     .defaultMinSize(minWidth = ButtonDefaults.MinWidth, minHeight = ButtonDefaults.MinHeight)
-                    .padding(if (split) PaddingValues(start = 12.dp, top = 8.dp, bottom = 8.dp) else ButtonDefaults.ContentPadding),
+                    .padding(if (split) PaddingValues(start = 12.dp, top = 2.dp, bottom = 2.dp) else ButtonDefaults.ContentPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     stringResource(if (incrementalMode) R.string.incremental_download else status),
                     style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Center,
                     overflow = TextOverflow.Ellipsis,
-                    maxLines = 1,
+                    maxLines = if (incrementalMode) 2 else 1,
                 )
             }
         }
@@ -143,7 +145,7 @@ internal fun GalleryDetailPrimaryActions(
             download(Modifier.height(56.dp).padding(horizontal = 16.dp).width(192.dp))
         }
     } else {
-        Row(modifier) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             download(Modifier.padding(horizontal = 4.dp).weight(1f))
             read(Modifier.padding(horizontal = 4.dp).weight(1f))
         }

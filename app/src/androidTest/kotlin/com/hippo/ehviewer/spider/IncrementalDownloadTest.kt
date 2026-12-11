@@ -123,7 +123,10 @@ class IncrementalDownloadTest {
     @Test
     fun waitingTargetCanEnterIncrementalWhileTheQueueIsBusy() = transferOrdinaryTarget(queued = true)
 
-    private fun transferOrdinaryTarget(queued: Boolean) = runBlocking(Dispatchers.IO) {
+    @Test
+    fun changedPlanAfterPausingTargetAsksForASecondConfirmation() = transferOrdinaryTarget(queued = true, revisePlan = true)
+
+    private fun transferOrdinaryTarget(queued: Boolean, revisePlan: Boolean = false) = runBlocking(Dispatchers.IO) {
         val preferences = Settings.snapshot()
         val oldDelay = preferences[Settings.downloadDelay]
         val oldThreads = preferences[Settings.multiThreadDownload]
@@ -167,7 +170,26 @@ class IncrementalDownloadTest {
             assertFalse((targetDir / perFilename(1, "png")).exists())
 
             assertTrue(IncrementalDownload.start(request(target, source)) { _, _, _, _, _ -> error("Unexpected metadata request") })
-            approvePreview(target)
+            val review = awaitPreview(target)
+            if (revisePlan) {
+                for (page in 0..1) (sourceDir / perFilename(page, "png")).delete()
+            }
+            assertTrue(IncrementalDownload.approve(review, label = null, pauseSources = false))
+            if (revisePlan) {
+                val revised = awaitPhase(target, IncrementalPhase.Review, after = review.decisionId)
+                assertTrue(revised.targetPaused)
+                assertTrue(checkNotNull(revised.preview).planChanged)
+                assertEquals(0, revised.preview?.planned)
+                assertEquals(DownloadInfo.STATE_NONE, original.state)
+                assertSame(original, DownloadManager.getDownloadInfo(target.gid))
+                assertFalse(IncrementalDownload.approve(review, label = null, pauseSources = false))
+                assertFalse((targetDir / perFilename(1, "png")).exists())
+                assertTrue(IncrementalDownload.downloadNormally(revised))
+                IncrementalDownload.awaitCompletion()
+                DownloadManager.startDownload(target, null)
+                awaitDownloadState(target, DownloadInfo.STATE_WAIT)
+                return@runBlocking
+            }
             val queuedStatus = awaitPhase(target, IncrementalPhase.Queued)
             assertTrue(queuedStatus.targetPaused)
             assertEquals(2, queuedStatus.reused)
@@ -261,6 +283,15 @@ class IncrementalDownloadTest {
             assertTrue(DownloadManager.containDownloadInfo(book.gid))
             assertTrue(image.exists())
 
+            writeComicInfo(gallery("Unrelated directory", 1).getComicInfo(), dir / COMIC_INFO_FILE)
+            val partial = cleanVersion(selection(), VersionFavorites(local = true), VersionCleanupChoice(true, true, false))
+            assertEquals(1, partial.succeeded.size)
+            assertEquals(1, partial.failed.size)
+            assertTrue(image.exists())
+            assertFalse(DownloadManager.containDownloadInfo(book.gid))
+
+            writeComicInfo(book.getComicInfo(), dir / COMIC_INFO_FILE)
+            assertTrue(DownloadManager.restoreFromDirectory(downloadLocation, book, dir.name))
             val all = cleanVersion(selection(), VersionFavorites(local = true), VersionCleanupChoice(true, true, true))
             assertEquals(3, all.succeeded.size)
             assertTrue(all.failed.isEmpty())
