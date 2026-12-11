@@ -99,3 +99,4 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 ## 本轮临时进度
 
 - 1.17.42 源码 `9c4fd35f77c292b39cb0a812c5a59b0dc1feb28f` 的 19 项 JVM/Compose、15 项 API 35 专项全部通过。专项运行 `48805553504`，最终截图 14 张，产物 `16534642468`。精确回归源码已推送 main 并固定 `release-source-1.17.42`，正式构建 `48807549983`，等待 Baseline/Startup、五 ABI、签名与公开发布验证。
+- 正式构建 `48807549983` 已完成 Baseline/Startup Profile 采集及分页、Webtoon 阅读器覆盖检查，正在组装五种 ABI。
