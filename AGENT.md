@@ -95,11 +95,3 @@ UI 模块保留 `allWarningsAsErrors`，仅用 `-Xwarning-level=DEPRECATION:warn
 发布验证按本轮改动选择场景。UI、签名和构建默认使用 API 26、33、36；Target 37 的候选将现代设备检查切换至 API 37.2。使用包含 WebView 的 google_apis 镜像，现代设备使用 google_apis_ps16k 并检查真实页大小；每次新建 AVD，分配 4096M RAM / 512M heap。验证设备端 APK SHA-256、文件式 universal/匹配 ABI 安装、上个正式版本覆盖安装和启动。UI 按改动选用 archive-ui、interaction-ui、reading-cache 或 combined-search 工作流渲染实际组件，支持指定 APK 源码与更新验证夹具，避免测试修正触发重复原生构建。增量下载改动用 `incremental-download.yml` 检查 GND、预览确认和离线复用，可作为正式发布的专项验证。只有涉及相关业务功能的改动，才增加离线 CBZ、设置迁移等对应检查。临时数据不进入源码或 Release。
 
 本托管环境先执行 `source /workspace/.ehviewer-env/activate.sh`，其中设置已固定的 JDK、SDK、Gradle/Cargo 缓存与本地 GNU m4 1.4.20。m4 是 Nettle 汇编的构建依赖；CI 检查并安装它。本地无 sudo，m4 安装于私有工具目录。Nettle 的源码包含预生成文件，CMake 必须保留其解包时间戳（DOWNLOAD_EXTRACT_TIMESTAMP TRUE）。
-
-## 本轮临时进度
-
-- 1.17.42 源码 `9c4fd35f77c292b39cb0a812c5a59b0dc1feb28f` 的 19 项 JVM/Compose、15 项 API 35 专项全部通过。专项运行 `48805553504`，最终截图 14 张，产物 `16534642468`。精确回归源码已推送 main 并固定 `release-source-1.17.42`，正式构建 `48807549983`，等待 Baseline/Startup、五 ABI、签名与公开发布验证。
-- 正式构建 `48807549983` 已完成 Baseline/Startup Profile 采集及分页、Webtoon 阅读器覆盖检查，正在组装五种 ABI。
-- 构建 `48807549983` 已完成离线 Baseline/Startup 与五种 ABI；收到了摘要校验对应的未签名产物 `16537204678`。签名与发布交接已启动，源码 `9c4fd35f77c292b39cb0a812c5a59b0dc1feb28f`。
-- 原发布证书签名及五附件摘要已生成，签名运行 `48815337374`。既有发布验证 `48815481944` 已接收签名包，等待安装、覆盖升级及公开附件摘要结果。
-- 1.17.42 已通过 API 26、33、36 安装验证、从 1.17.41 的覆盖升级及公开附件 SHA-256 校验，Release 已正式发布。发布运行 `48815481944`，开始清理临时分支及失败候选产物。
