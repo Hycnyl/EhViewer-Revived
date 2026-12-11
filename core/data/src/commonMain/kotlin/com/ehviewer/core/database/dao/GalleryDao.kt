@@ -38,4 +38,7 @@ interface GalleryDao {
 
     @Query("DELETE FROM GALLERIES WHERE GID = :gid")
     suspend fun deleteByKey(gid: Long)
+
+    @Query("DELETE FROM GALLERIES WHERE GID = :gid AND TOKEN = :token")
+    suspend fun deleteByIdentity(gid: Long, token: String)
 }

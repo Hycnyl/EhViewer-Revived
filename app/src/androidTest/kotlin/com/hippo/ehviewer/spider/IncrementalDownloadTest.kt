@@ -269,6 +269,7 @@ class IncrementalDownloadTest {
             assertTrue(unstarred.failed.isEmpty())
             assertFalse(EhDB.containLocalFavorites(book.gid))
             assertTrue(DownloadManager.containDownloadInfo(book.gid))
+            assertEquals(book.token, EhDB.findGalleryInfo(book.gid)?.token)
             assertTrue(image.exists())
 
             val originalSelection = selection()

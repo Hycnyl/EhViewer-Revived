@@ -189,13 +189,18 @@ object EhDB {
         deleteGalleryInfo(galleryInfo.asEntity())
     }
 
-    internal suspend fun removeVersionLocalFavorite(info: GalleryInfo): Boolean = db.useWriterConnection { connection ->
-        connection.immediateTransaction {
-            if (!containLocalFavorites(info.gid)) return@immediateTransaction true
-            if (db.galleryDao().load(info.gid)?.token != info.token) return@immediateTransaction false
-            removeLocalFavorites(info)
-            true
+    internal suspend fun removeVersionLocalFavorite(info: GalleryInfo): Boolean {
+        val removed = db.useWriterConnection { connection ->
+            connection.immediateTransaction {
+                if (!containLocalFavorites(info.gid)) return@immediateTransaction true
+                if (db.galleryDao().load(info.gid)?.token != info.token) return@immediateTransaction false
+                db.localFavoritesDao().deleteByKey(info.gid)
+                true
+            }
         }
+        // Commit the favorite removal before attempting to clean up unreferenced gallery metadata.
+        if (removed) runCatching { db.galleryDao().deleteByIdentity(info.gid, info.token) }
+        return removed
     }
 
     suspend fun removeLocalFavorites(galleryInfoList: Collection<GalleryInfo>) {
