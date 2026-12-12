@@ -2,6 +2,7 @@
 package com.hippo.ehviewer.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
@@ -11,13 +12,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.Downloading
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.HelpOutline
@@ -44,9 +47,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -261,18 +271,38 @@ internal fun VersionStatusAction(
 @Composable
 private fun VersionStatusGlyph(download: VersionDownloadStatus, favorite: VersionFavoriteStatus) {
     val colors = MaterialTheme.colorScheme
-    Box(Modifier.size(20.dp)) {
-        Icon(
-            when (download) {
-                VersionDownloadStatus.Missing -> Icons.Default.Download
-                VersionDownloadStatus.Incomplete -> Icons.Default.Downloading
-                VersionDownloadStatus.Complete -> Icons.Default.DownloadDone
-                VersionDownloadStatus.Unknown -> Icons.Default.HelpOutline
+    val neutral = colors.onSurfaceVariant
+    val badgeSize = 13.dp
+    Box(Modifier.size(29.dp)) {
+        // Cut only the download layer so the real card color shows through the badge.
+        Box(
+            Modifier.matchParentSize().drawWithCache {
+                val radius = badgeSize.toPx() / 2
+                val center = Offset(size.width - radius, size.height - radius)
+                val cutout = Path().apply { addOval(Rect(center, radius + 0.5.dp.toPx())) }
+                onDrawWithContent {
+                    clipPath(cutout, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+                }
             },
-            contentDescription = null,
-            modifier = Modifier.align(Alignment.BottomStart).size(16.dp),
-            tint = colors.onSurfaceVariant,
-        )
+            contentAlignment = AbsoluteAlignment.TopLeft,
+        ) {
+            val framed = download == VersionDownloadStatus.Missing || download == VersionDownloadStatus.Complete
+            Icon(
+                when (download) {
+                    VersionDownloadStatus.Missing -> Icons.Default.Download
+                    VersionDownloadStatus.Incomplete -> Icons.Default.AccessTime
+                    VersionDownloadStatus.Complete -> Icons.Default.DownloadDone
+                    VersionDownloadStatus.Unknown -> Icons.Default.HelpOutline
+                },
+                contentDescription = null,
+                modifier = if (framed) {
+                    Modifier.padding(2.dp).size(22.dp).border(2.dp, neutral, CircleShape).padding(2.dp)
+                } else {
+                    Modifier.size(26.dp)
+                },
+                tint = neutral,
+            )
+        }
         Icon(
             when (favorite) {
                 VersionFavoriteStatus.Absent -> Icons.Default.FavoriteBorder
@@ -280,8 +310,8 @@ private fun VersionStatusGlyph(download: VersionDownloadStatus, favorite: Versio
                 VersionFavoriteStatus.Unknown -> Icons.Default.HelpOutline
             },
             contentDescription = null,
-            modifier = Modifier.align(Alignment.TopEnd).size(9.dp),
-            tint = if (favorite == VersionFavoriteStatus.Present) colors.primary else colors.onSurfaceVariant,
+            modifier = Modifier.align(AbsoluteAlignment.BottomRight).size(badgeSize),
+            tint = if (favorite == VersionFavoriteStatus.Present) colors.primary else neutral,
         )
     }
 }

@@ -80,49 +80,29 @@ class IncrementalVersionUiTest {
     private val ref = GalleryVersionRef(target.gid, target.token)
 
     @Test
-    fun rendersNarrowLightTheme() = renderDialogAndActions(dark = false)
+    fun rendersNarrowLightTheme() = renderDialogs(dark = false)
 
     @Test
-    fun rendersNarrowDarkTheme() = renderDialogAndActions(dark = true)
+    fun rendersNarrowDarkTheme() = renderDialogs(dark = true)
 
-    private fun renderDialogAndActions(dark: Boolean) {
+    private fun renderDialogs(dark: Boolean) {
         val theme = if (dark) "dark" else "light"
         val sources = List(12) { i ->
             IncrementalSourcePreview(GalleryVersionRef(101L + i, target.token), "Local gallery version ${i + 1}", DownloadInfo.STATE_NONE)
         }
         var screen by mutableIntStateOf(0)
-        var opens = 0
-        var reads = 0
         compose.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
-                when (screen) {
-                    0 -> IncrementalProgressDialog(
+                if (screen == 0) {
+                    IncrementalProgressDialog(
                         IncrementalStatus(target, phase = IncrementalPhase.Review, preview = IncrementalPreview(sources, existing = 26, planned = 224, plannedWithoutPausing = 224, total = 346)),
                         dismiss = {},
                         cancel = {},
                         galleryTitle = target.title.orEmpty(),
                         normalDownload = {},
                     )
-                    1 -> ActionFixture(ref, expanded = false, onIncremental = { opens++ }, onRead = { reads++ })
-                    2 -> Surface(Modifier.fillMaxWidth().testTag("icons")) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            VersionDownloadStatus.entries.take(3).forEachIndexed { index, download ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                    for (favorite in listOf(VersionFavoriteStatus.Absent, VersionFavoriteStatus.Present)) {
-                                        Column {
-                                            VersionStatusAction(download, favorite, if (index < 2) ({ opens++ }) else null, {})
-                                            Text(if (favorite == VersionFavoriteStatus.Present) "Favorited" else "Not favorited", style = MaterialTheme.typography.labelSmall)
-                                        }
-                                    }
-                                    Text(listOf("Missing", "Incomplete", "Downloaded")[index], style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                    }
-                    3 -> Box(Modifier.testTag("version")) {
-                        VersionCard(download = VersionDownloadStatus.Incomplete, onOpen = {}, onClean = {}, onNavigate = {})
-                    }
-                    else -> VersionCleanupDialog(target.title.orEmpty(), hasDownload = true, hasFavorite = true, dismiss = {}, confirm = {})
+                } else {
+                    VersionCleanupDialog(target.title.orEmpty(), hasDownload = true, hasFavorite = true, dismiss = {}, confirm = {})
                 }
             }
         }
@@ -143,6 +123,55 @@ class IncrementalVersionUiTest {
         capture("$theme-preview-scrolled", dialog)
 
         compose.runOnIdle { screen = 1 }
+        capture("$theme-cleanup", dialog)
+    }
+
+    @Test
+    fun statusAndCapsuleLight() = renderStatusAndCapsule(dark = false)
+
+    @Test
+    fun statusAndCapsuleDark() = renderStatusAndCapsule(dark = true)
+
+    private fun assertCentered(label: String) {
+        val capsule = compose.onNodeWithTag("capsule", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val text = compose.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals(label, capsule.center.x, text.center.x, 0.5f)
+        // Both fixtures use mdpi. The 28 dp circle is centered in the trailing 48 dp touch area.
+        assertTrue(text.right <= capsule.right - 38f)
+        println("$label: capsuleCenter=${capsule.center.x}, textCenter=${text.center.x}")
+    }
+
+    private fun renderStatusAndCapsule(dark: Boolean) {
+        val theme = if (dark) "dark" else "light"
+        var screen by mutableIntStateOf(1)
+        var opens = 0
+        var reads = 0
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                when (screen) {
+                    1 -> ActionFixture(ref, expanded = false, onIncremental = { opens++ }, onRead = { reads++ })
+                    2 -> Surface(Modifier.fillMaxWidth().testTag("icons")) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            VersionDownloadStatus.entries.forEachIndexed { index, download ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                    for (favorite in VersionFavoriteStatus.entries) {
+                                        Column {
+                                            VersionStatusAction(download, favorite, if (index < 2) ({ opens++ }) else null, {})
+                                            Text(favorite.name, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    Text(download.name, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                    else -> Box(Modifier.testTag("version")) {
+                        VersionCard(download = VersionDownloadStatus.Incomplete, onOpen = {}, onClean = {}, onNavigate = {})
+                    }
+                }
+            }
+        }
+
         val toggle = compose.onNodeWithContentDescription("Switch to incremental download")
         val main = compose.onNodeWithText("Download")
         val read = compose.onNodeWithText("Read")
@@ -150,9 +179,11 @@ class IncrementalVersionUiTest {
         val toggleBounds = toggle.fetchSemanticsNode().boundsInRoot
         assertTrue(mainBounds.right <= toggleBounds.left)
         assertTrue(toggleBounds.right <= read.fetchSemanticsNode().boundsInRoot.left)
+        assertCentered("Download")
         capture("$theme-detail-ordinary", compose.onNodeWithTag("actions"))
         toggle.performTouchInput { click() }
         compose.runOnIdle { assertEquals(0, opens) }
+        assertCentered("Incremental download")
         capture("$theme-detail-incremental", compose.onNodeWithTag("actions"))
         compose.onNodeWithText("Incremental download").performTouchInput { click() }
         read.performTouchInput { click() }
@@ -169,8 +200,6 @@ class IncrementalVersionUiTest {
         compose.onNodeWithText("Latest").assertIsDisplayed()
         compose.onNodeWithText("Expunged: False").assertIsDisplayed()
         capture("$theme-version-card", compose.onNodeWithTag("version"))
-        compose.runOnIdle { screen = 4 }
-        capture("$theme-cleanup", dialog)
     }
 
     @Config(qualifiers = "en-rUS-w800dp-h640dp-mdpi")
@@ -186,7 +215,9 @@ class IncrementalVersionUiTest {
                 ActionFixture(selected, true, state, { opened++ }, {}, { resumed++ }, { removed++ })
             }
         }
+        assertCentered("Idle")
         compose.onNodeWithContentDescription("Switch to incremental download").performClick()
+        assertCentered("Incremental download")
         compose.onNodeWithText("Incremental download").performClick()
         compose.runOnIdle {
             assertEquals(1, opened)
@@ -283,7 +314,7 @@ class IncrementalVersionUiTest {
                     download = { placement ->
                         GalleryDownloadButton(
                             state, true, onResume, onResume, {}, onRead, onRemove,
-                            modifier = placement,
+                            modifier = placement.testTag("capsule"),
                             incremental = incremental,
                             onOpenIncremental = onIncremental.takeIf { canSwitch },
                             onToggleMode = ({ incremental = !incremental }).takeIf { canSwitch },

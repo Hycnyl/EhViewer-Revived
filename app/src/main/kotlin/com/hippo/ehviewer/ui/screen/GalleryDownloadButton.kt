@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -29,10 +28,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.DownloadInfo
 import com.ehviewer.core.i18n.R
@@ -73,6 +74,21 @@ internal fun GalleryDownloadButton(
         color = if (enabled) colors.containerColor else colors.disabledContainerColor,
         contentColor = if (enabled) colors.contentColor else colors.disabledContentColor,
     ) {
+        val toggleWidth = 48.dp
+        val circleSize = 28.dp
+        val labelPlacement = if (split) {
+            Modifier.padding(vertical = 2.dp).layout { measurable, constraints ->
+                // Center on the whole capsule, reserving the visible circle plus 2 dp on either side.
+                val reserve = (circleSize + 4.dp).roundToPx()
+                val label = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (constraints.maxWidth - reserve).coerceAtLeast(0)))
+                val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.constrainWidth(label.width + reserve)
+                layout(width, label.height) {
+                    label.placeRelative((width + toggleWidth.roundToPx() - label.width) / 2, 0)
+                }
+            }
+        } else {
+            Modifier.padding(ButtonDefaults.ContentPadding)
+        }
         val primary: @Composable (Modifier) -> Unit = { placement ->
             Box(
                 modifier = placement
@@ -85,7 +101,7 @@ internal fun GalleryDownloadButton(
                         onClick = if (incrementalMode) checkNotNull(onOpenIncremental) else onClick,
                     )
                     .defaultMinSize(minWidth = ButtonDefaults.MinWidth, minHeight = ButtonDefaults.MinHeight)
-                    .padding(if (split) PaddingValues(start = 12.dp, top = 2.dp, bottom = 2.dp) else ButtonDefaults.ContentPadding),
+                    .then(labelPlacement),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -104,10 +120,10 @@ internal fun GalleryDownloadButton(
                 IconTooltip(label) {
                     IconButton(
                         onClick = checkNotNull(onToggleMode),
-                        modifier = Modifier.size(width = 48.dp, height = ButtonDefaults.MinHeight),
+                        modifier = Modifier.size(width = toggleWidth, height = ButtonDefaults.MinHeight),
                     ) {
                         Box(
-                            Modifier.size(28.dp).background(LocalContentColor.current.copy(alpha = 0.10f), CircleShape),
+                            Modifier.size(circleSize).background(LocalContentColor.current.copy(alpha = 0.10f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.Default.Repeat, contentDescription = label, modifier = Modifier.size(18.dp))
