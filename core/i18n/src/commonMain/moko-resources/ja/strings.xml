@@ -46,7 +46,7 @@
     <string name="error_reading_failed">読み込めませんでした</string>
     <string name="error_out_of_range">範囲外</string>
     <string name="error_parse_error">ファイルの解析に失敗しました</string>
-    <string name="error_509">509 エラー</string>
+    <string name="error_509">画像の利用枠を使い切りました</string>
     <string name="error_invalid_url">無効なリンクです</string>
     <string name="error_get_ptoken_error">pToken 取得エラー</string>
     <string name="error_cant_save_image">画像を保存できませんでした</string>
@@ -67,7 +67,7 @@
     <string name="gallery_list_empty_hit">何も見つかりません</string>
     <string name="gallery_list_empty_hit_subscription">リストは空です。\n設定 -&gt; EH -&gt; マイタグでタグを購読できます。</string>
     <string name="keyword_search">キーワードで検索</string>
-    <string name="image_search">画像で検索</string>
+    <string name="image_search">画像検索</string>
     <string name="search_image">画像検索</string>
     <string name="search_sh">削除済みのギャラリーを表示</string>
     <string name="search_sto">Torrent のあるギャラリーのみを表示</string>
@@ -130,7 +130,7 @@
     <string name="rate_failed">評価できませんでした</string>
     <string name="no_torrents">Torrent なし</string>
     <string name="torrents">Torrent</string>
-    <string name="not_favorited">お気に入り未追加</string>
+    <string name="not_favorited">お気に入り未登録</string>
     <string name="add_favorites_dialog_title">お気に入りに追加</string>
     <string name="add_to_favorite_success">お気に入りに追加しました</string>
     <string name="remove_from_favorite_success">お気に入りから削除しました</string>
@@ -170,7 +170,7 @@
     <string name="key_pages">ページ数</string>
     <string name="key_size">サイズ</string>
     <string name="key_favorite_count">お気に入りの数</string>
-    <string name="key_favorited">お気に入りに追加済み</string>
+    <string name="key_favorited">クラウドのお気に入り</string>
     <string name="key_rating_count">評価の数</string>
     <string name="key_rating">評価</string>
     <string name="key_torrents">Torrent</string>
@@ -216,7 +216,7 @@
     <string name="download_state_failed_2">%d 件が未完成</string>
     <string name="download_state_finish">ダウンロード完了</string>
     <string name="stat_509_alert_title">509 アラート</string>
-    <string name="stat_509_alert_text">ダウンロード制限に達しました。しばらくしてからもう一度やり直してください。</string>
+    <string name="stat_509_alert_text">画像の利用枠を使い切りました。ダウンロードを一時停止し、しばらくしてから再試行してください。</string>
     <string name="stat_download_done_title">ダウンロード完了</string>
     <string name="stat_download_done_text_succeeded">%d 件が成功</string>
     <string name="stat_download_done_text_failed">%d 件が失敗</string>
@@ -376,20 +376,20 @@
     <string name="settings_advanced_dump_logcat_summary">Logcat のログを内部ストレージに保存します</string>
     <string name="settings_advanced_dump_logcat_failed">Logcat のダンプに失敗しました</string>
     <string name="settings_advanced_dump_logcat_to">Logcat のログが「%s」にダンプされました</string>
-    <string name="settings_advanced_read_cache_size">読書用キャッシュのサイズ</string>
+    <string name="settings_advanced_read_cache_size">閲覧キャッシュのサイズ</string>
     <string name="settings_advanced_app_language_title">言語</string>
     <string name="settings_advanced_enable_quic">QUIC をサポート</string>
     <string name="settings_advanced_hardware_bitmap_threshold">ハードウェアビットマップ (パフォーマンス向上) のしきい値</string>
     <string name="settings_advanced_hardware_bitmap_threshold_summary">長い画像の読み込みに失敗する場合はこれを減らしてみてください</string>
     <string name="settings_advanced_export_data">データをエクスポート</string>
-    <string name="settings_advanced_export_data_summary">ダウンロードリストやクイック検索などのデータを内部ストレージに保存します</string>
+    <string name="settings_advanced_export_data_summary">ダウンロード一覧や保存した組み合わせなどのデータを外部ストレージに保存します</string>
     <string name="settings_advanced_export_data_to">データを「%s」にエクスポート</string>
     <string name="settings_advanced_export_data_failed">データをエクスポートできませんでした</string>
     <string name="settings_advanced_import_data">データをインポート</string>
     <string name="settings_advanced_import_data_summary">以前に保存したデータを読み込みます</string>
     <string name="settings_advanced_import_data_successfully">データをインポートしました</string>
     <string name="settings_advanced_backup_favorite">お気に入りリストをバックアップ</string>
-    <string name="settings_advanced_backup_favorite_summary">リモートのお気に入りリストをローカルにバックアップします</string>
+    <string name="settings_advanced_backup_favorite_summary">クラウドのお気に入りを端末にバックアップします</string>
     <string name="settings_advanced_backup_favorite_start">お気に入りリスト「%s」をバックアップ中です</string>
     <string name="settings_advanced_backup_favorite_nothing">バックアップするものがありません</string>
     <string name="settings_advanced_backup_favorite_success">お気に入りリストのバックアップに成功しました</string>
@@ -443,7 +443,7 @@
     <string name="current_funds">現在の資金:</string>
     <string name="insufficient_funds">資金が不足しています</string>
     <string name="image_limits">画像の利用枠</string>
-    <string name="image_limits_usage_hint">画像利用枠のヒント</string>
+    <string name="image_limits_usage_hint">画像の利用枠に関するヒント</string>
     <string name="image_limits_usage_description">E-Hentai のサイト設定で画像の解像度を 1280x より高く設定している場合はご注意ください。画像の利用枠を使い切ると、閲覧できる画像は 1280x に制限され、設定が Auto に切り替わります。時間の経過や GP の消費で利用枠を回復しても、設定は自動では元に戻りません。そのため、気づかないうちに低解像度の画像を閲覧し続けることがあります。GP を消費して元画像を閲覧・ダウンロードする場合は、この制限の影響を受けません。</string>
     <string name="image_limits_usage_hide">ヒントをオフにする</string>
     <string name="image_limits_usage_acknowledge">わかりました</string>
@@ -556,7 +556,7 @@
     <string name="decode_image_error">画像を読み込めませんでした</string>
     <string name="action_retry">再試行</string>
     <string name="label_default">デフォルト</string>
-    <string name="rotation_free">自由</string>
+    <string name="rotation_free">システムに従う</string>
     <string name="rotation_portrait">縦方向</string>
     <string name="rotation_reverse_portrait">縦方向 (反転)</string>
     <string name="rotation_landscape">横方向</string>
@@ -921,4 +921,5 @@
     <string name="version_checking_favorite">お気に入り状況を確認中…</string>
     <string name="version_cleanup_success">完了：%1$s</string>
     <string name="version_cleanup_failure">未完了：%1$s</string>
+    <string name="version_already_downloaded">このバージョンはダウンロード済みです。長押しで整理できます。</string>
 </resources>

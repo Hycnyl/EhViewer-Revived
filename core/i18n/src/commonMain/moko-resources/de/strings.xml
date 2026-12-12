@@ -19,7 +19,7 @@
     <string name="homepage">Startseite</string>
     <string name="subscription">Gefolgte Etiketten</string>
     <string name="whats_hot">Beliebt</string>
-    <string name="favourite">Lesezeichen</string>
+    <string name="favourite">Favoriten</string>
     <string name="history">Verlauf</string>
     <string name="downloads">Downloads</string>
     <string name="settings">Einstellungen</string>
@@ -43,7 +43,7 @@
     <string name="error_reading_failed">Lesefehler</string>
     <string name="error_out_of_range">Außer Reichweite</string>
     <string name="error_parse_error">Analyzierungfehler</string>
-    <string name="error_509">509</string>
+    <string name="error_509">Bilderlimit erreicht</string>
     <string name="error_invalid_url">URL ungültig</string>
     <string name="error_get_ptoken_error">Fehler beim Erhalten pTokens</string>
     <string name="error_cant_save_image">Das Bild konnte nicht gespeichert werden</string>
@@ -98,7 +98,7 @@
     <string name="rate_failed">Bewertung fehlgeschlagen</string>
     <string name="no_torrents">Keine Torrentdatei</string>
     <string name="torrents">Torrentdateien</string>
-    <string name="not_favorited">Nicht zu Favoriten hinzugefügt</string>
+    <string name="not_favorited">Nicht in den Favoriten</string>
     <string name="add_favorites_dialog_title">Zu Favoriten hinzufügen</string>
     <string name="add_to_favorite_success">Zu Favoriten hinzugefügt</string>
     <string name="remove_from_favorite_success">Aus Favoriten entfernt</string>
@@ -125,7 +125,7 @@
     <string name="key_url">URL</string>
     <string name="key_title">Titel</string>
     <string name="key_title_jpn">Japanischer Titel</string>
-    <string name="key_thumb">Vorschau</string>
+    <string name="key_thumb">Miniaturbild</string>
     <string name="key_category">Kategorie</string>
     <string name="key_uploader">Uploader</string>
     <string name="key_posted">Hochladungsdatum</string>
@@ -135,7 +135,7 @@
     <string name="key_pages">Seiten</string>
     <string name="key_size">Größe</string>
     <string name="key_favorite_count">Zahl der Hzfg zu Fav.</string>
-    <string name="key_favorited">Zu Fav. hinzugefügt</string>
+    <string name="key_favorited">Cloud-Favoriten</string>
     <string name="key_rating_count">Zahl der Bewertungen</string>
     <string name="key_rating">Bewertung</string>
     <string name="key_torrents">Zahl der Torrents</string>
@@ -167,7 +167,7 @@
     <string name="download_state_failed_2">%d wurde noch nicht abgeschlossen</string>
     <string name="download_state_finish">Abgeschlossen</string>
     <string name="stat_509_alert_title">509 Fehler</string>
-    <string name="stat_509_alert_text">Die Genze der Downloads wurde erreichet. Versuche noch einmals später,</string>
+    <string name="stat_509_alert_text">Bilderlimit erreicht. Pausiere die Downloads und versuche es später erneut.</string>
     <string name="stat_download_done_title">Download abgeschlossen</string>
     <string name="stat_download_done_text_succeeded">%d Download(s) wurde(n) abgeschlossen</string>
     <string name="stat_download_done_text_failed">%d Download(s) gescheitert</string>
@@ -178,7 +178,7 @@
     <string name="download_remove_dialog_message">%s aus der Downloadliste entfernen?</string>
     <string name="download_remove_dialog_message_2">%d Downloads aus der Downloadliste entfernen?</string>
     <string name="download_remove_dialog_check_text">Bilddateien löschen</string>
-    <string name="stat_download_action_stop_all">Alle stopppen</string>
+    <string name="stat_download_action_stop_all">Alle stoppen</string>
     <string name="default_download_label_name">Standard</string>
     <string name="download_move_dialog_title">Verschieben</string>
     <string name="download_labels">Downloadfilter</string>
@@ -199,7 +199,7 @@
     <string name="no_history">Deiner Lesungsverlauf wird hier angezeigt.</string>
     <string name="clear_all">Verlaufdaten löschen</string>
     <string name="clear_all_history">Verlaufdaten löschen?</string>
-    <string name="filter">Blocker</string>
+    <string name="filter">Galerie-Blocker</string>
     <string name="filter_title">Titel</string>
     <string name="filter_uploader">Uploader</string>
     <string name="filter_tag">Etikett</string>
@@ -245,7 +245,7 @@
     <string name="settings_download_preload_image">Bilder vorabladen</string>
     <string name="settings_download_preload_image_summary">Die nächste %s Bilder vorabladen</string>
     <string name="settings_download_download_origin_image">Originale Bilder herunterladen</string>
-    <string name="settings_download_download_origin_image_summary">Wenn es aktiviert wird, wird der 509-Fehler dir schneller widerfahren</string>
+    <string name="settings_download_download_origin_image_summary">Achtung! Möglicherweise sind GP erforderlich.</string>
     <string name="settings_download_restore_download_items">Download-Elemente wiederherstellen</string>
     <string name="settings_download_restore_download_items_summary">Alle Download-Elemente im Downloadpfad wiederherstellen</string>
     <string name="settings_download_restore_not_found">Keine zu wiederhestellenden Elemente</string>
@@ -295,7 +295,7 @@
     <string name="sign_in_failed">Anmeldung fehlgeschlagen</string>
     <string name="clipboard_gallery_url_snack_message">Ein Link von einen Galerie wurde in Zwischenablage erkennt.</string>
     <string name="clipboard_gallery_url_snack_action">Gehen</string>
-    <string name="settings_advanced_read_cache_size">Größe des Lesezwischenspeichers</string>
+    <string name="settings_advanced_read_cache_size">Größe des Lesecaches</string>
     <string name="settings_about_declaration_summary">EhViewer verbindet sich in keiner Weise mit E-Hentai.org.</string>
     <string name="settings_about_source">Quellcode</string>
     <string name="settings_about_version">Versionnummer</string>
@@ -304,7 +304,7 @@
     <string name="app_language_system">Sprache des Systems (Standard)</string>
     <string name="please_wait">Bitte warte</string>
     <string name="settings_advanced_export_data">Daten exportieren</string>
-    <string name="settings_advanced_export_data_summary">Daten, z. B. Downloadliste, Sofortsucheliste, zum externen Speicher speichern</string>
+    <string name="settings_advanced_export_data_summary">Downloadliste, gespeicherte Suchen und weitere Daten auf dem externen Speicher sichern</string>
     <string name="settings_advanced_export_data_to">Daten wurden zu %s exportiert</string>
     <string name="settings_advanced_export_data_failed">Datenexport gescheitert</string>
     <string name="settings_advanced_import_data">Daten importieren</string>
@@ -410,4 +410,31 @@
     <string name="combined_rename">Umbenennen</string>
     <string name="combined_edit">Kombination bearbeiten</string>
     <string name="combined_find_tags">Tags suchen</string>
+    <string name="image_limits">Bilderlimit</string>
+    <string name="image_limits_usage_hint">Hinweis zum Bilderlimit</string>
+    <string name="image_limits_usage_description">Wenn du auf E-Hentai eine Auflösung über 1280x bevorzugst, wird sie beim Erreichen des Bilderlimits auf Auto gesetzt. Dann sind nur Bilder bis 1280x verfügbar. Auch wenn das Limit nach einiger Zeit oder mit GP zurückgesetzt wird, musst du die höhere Auflösung erneut wählen. Originalbilder kannst du weiterhin mit GP ansehen und herunterladen.</string>
+    <string name="image_limits_usage_hide">Hinweis deaktivieren</string>
+    <string name="image_limits_usage_acknowledge">Verstanden</string>
+    <string name="image_limits_usage_available">Bilderlimit noch nicht erreicht</string>
+    <string name="image_limits_usage_near">Bilderlimit fast erreicht</string>
+    <string name="image_limits_usage_exhausted">Bilderlimit erreicht</string>
+    <string name="image_limits_summary">Verbraucht: </string>
+    <string name="image_limits_normal">Keine Einschränkungen</string>
+    <string name="image_limits_restricted">Auflösung auf 1280x begrenzt</string>
+    <string name="version_download_missing">Nicht in der Downloadliste</string>
+    <string name="version_download_incomplete">Download unvollständig</string>
+    <string name="version_download_unknown">Downloadstatus unbekannt</string>
+    <string name="version_favorite_absent">Nicht in den Favoriten</string>
+    <string name="version_favorite_present">In den Favoriten</string>
+    <string name="version_favorite_unknown">Favoritenstatus unbekannt</string>
+    <string name="version_status_hint">%1$s. Zum Bereinigen gedrückt halten.</string>
+    <string name="version_cleanup">Diese Version bereinigen</string>
+    <string name="version_remove_local_favorite">Aus lokalen Favoriten entfernen</string>
+    <string name="version_remove_cloud_favorite">Aus Cloud-Favoriten entfernen</string>
+    <string name="version_checking_favorite">Favoritenstatus wird geprüft…</string>
+    <string name="version_cleanup_success">Erledigt: %1$s</string>
+    <string name="version_cleanup_failure">Fehlgeschlagen: %1$s</string>
+    <string name="version_already_downloaded">Diese Version ist bereits heruntergeladen. Zum Bereinigen gedrückt halten.</string>
+    <string name="incremental_download">Inkrementeller Download</string>
+    <string name="version_remove_download">Download entfernen</string>
 </resources>

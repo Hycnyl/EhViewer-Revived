@@ -2,15 +2,14 @@
 package com.hippo.ehviewer.ui
 
 import android.widget.Toast
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,12 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.automirrored.filled.SubdirectoryArrowRight
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.QuestionMark
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TooltipAnchorPosition
@@ -56,14 +57,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.database.model.DownloadInfo
@@ -221,7 +221,9 @@ internal fun VersionStatusAction(
     )
     val status = stringResource(R.string.version_combined_status, downloadLabel, favoriteLabel)
     val hint = if (onCleanup == null) status else stringResource(R.string.version_status_hint, status)
-    val incrementLabel = stringResource(R.string.incremental_download)
+    val complete = download == VersionDownloadStatus.Complete
+    val context = LocalContext.current
+    val clickLabel = stringResource(if (complete) R.string.version_already_downloaded else R.string.incremental_download)
     val cleanLabel = stringResource(R.string.version_cleanup)
     val hover = remember { MutableInteractionSource() }
     val hovered by hover.collectIsHoveredAsState()
@@ -236,28 +238,27 @@ internal fun VersionStatusAction(
         focusable = false,
         enableUserInput = false,
     ) {
-        val interaction = when {
-            onIncremental != null -> Modifier.combinedClickable(
+        val interaction = if (onIncremental != null || onCleanup != null && complete) {
+            Modifier.combinedClickable(
                 role = Role.Button,
-                onClickLabel = incrementLabel,
+                onClickLabel = clickLabel,
                 onLongClickLabel = cleanLabel,
-                onClick = onIncremental,
+                onClick = {
+                    if (complete) {
+                        Toast.makeText(context, clickLabel, Toast.LENGTH_SHORT).show()
+                    } else {
+                        onIncremental?.invoke()
+                    }
+                },
                 onLongClick = onCleanup,
             )
-            onCleanup != null -> Modifier.pointerInput(onCleanup) {
-                detectTapGestures(onLongPress = { onCleanup() }, onTap = {})
-            }.semantics {
-                role = Role.Button
-                onLongClick(cleanLabel) {
-                    onCleanup()
-                    true
-                }
-            }
-            else -> Modifier.consumeGalleryInfoTaps()
+        } else {
+            Modifier.consumeGalleryInfoTaps()
         }
         Box(
-            modifier.size(48.dp)
-                .clip(MaterialTheme.shapes.small)
+            // Reserve only the visible control in the title row. Compose expands touch hit testing.
+            modifier.size(32.dp)
+                .clip(CircleShape)
                 .hoverable(hover)
                 .then(interaction)
                 .semantics(mergeDescendants = true) { contentDescription = status },
@@ -273,35 +274,35 @@ private fun VersionStatusGlyph(download: VersionDownloadStatus, favorite: Versio
     val colors = MaterialTheme.colorScheme
     val neutral = colors.onSurfaceVariant
     val badgeSize = 13.dp
-    Box(Modifier.size(29.dp)) {
+    Box(Modifier.size(24.dp)) {
         // Cut only the download layer so the real card color shows through the badge.
         Box(
             Modifier.matchParentSize().drawWithCache {
                 val radius = badgeSize.toPx() / 2
                 val center = Offset(size.width - radius, size.height - radius)
                 val cutout = Path().apply { addOval(Rect(center, radius + 0.5.dp.toPx())) }
+                val stroke = 1.25.dp.toPx()
+                val dial = Offset(9.dp.toPx(), 9.dp.toPx())
                 onDrawWithContent {
-                    clipPath(cutout, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+                    clipPath(cutout, ClipOp.Difference) {
+                        drawCircle(neutral, dial.x - stroke / 2, dial, style = Stroke(stroke))
+                        if (download == VersionDownloadStatus.Incomplete) {
+                            drawLine(neutral, dial, dial + Offset(0f, -4.dp.toPx()), stroke, StrokeCap.Round)
+                            drawLine(neutral, dial, dial + Offset(3.dp.toPx(), 2.dp.toPx()), stroke, StrokeCap.Round)
+                        }
+                        this@onDrawWithContent.drawContent()
+                    }
                 }
             },
             contentAlignment = AbsoluteAlignment.TopLeft,
         ) {
-            val framed = download == VersionDownloadStatus.Missing || download == VersionDownloadStatus.Complete
-            Icon(
-                when (download) {
-                    VersionDownloadStatus.Missing -> Icons.Default.Download
-                    VersionDownloadStatus.Incomplete -> Icons.Default.AccessTime
-                    VersionDownloadStatus.Complete -> Icons.Default.DownloadDone
-                    VersionDownloadStatus.Unknown -> Icons.Default.HelpOutline
-                },
-                contentDescription = null,
-                modifier = if (framed) {
-                    Modifier.padding(2.dp).size(22.dp).border(2.dp, neutral, CircleShape).padding(2.dp)
-                } else {
-                    Modifier.size(26.dp)
-                },
-                tint = neutral,
-            )
+            val symbol = when (download) {
+                VersionDownloadStatus.Missing -> Icons.Default.Download
+                VersionDownloadStatus.Incomplete -> null
+                VersionDownloadStatus.Complete -> Icons.Default.DownloadDone
+                VersionDownloadStatus.Unknown -> Icons.Default.QuestionMark
+            }
+            if (symbol != null) Icon(symbol, contentDescription = null, modifier = Modifier.padding(2.dp).size(14.dp), tint = neutral)
         }
         Icon(
             when (favorite) {
@@ -450,9 +451,9 @@ internal fun VersionCleanupDialog(
     dismiss: () -> Unit,
     confirm: (VersionCleanupChoice) -> Unit,
 ) {
-    var removeDownload by remember { mutableStateOf(true) }
-    var deleteFiles by remember { mutableStateOf(false) }
-    var removeFavorite by remember { mutableStateOf(false) }
+    var removeDownload by remember(hasDownload) { mutableStateOf(false) }
+    var deleteFiles by remember(hasDownload) { mutableStateOf(false) }
+    var removeFavorite by remember(hasFavorite) { mutableStateOf(false) }
     val download = hasDownload && removeDownload
     val favorite = hasFavorite && removeFavorite
     AlertDialog(
@@ -461,17 +462,29 @@ internal fun VersionCleanupDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                LabeledCheckbox(Modifier.fillMaxWidth(), download, {
-                    removeDownload = it
-                    if (!it) deleteFiles = false
-                }, stringResource(R.string.version_remove_download), enabled = hasDownload && !working)
-                LabeledCheckbox(
-                    Modifier.fillMaxWidth(),
-                    checked = download && deleteFiles,
-                    onCheckedChange = { deleteFiles = it },
-                    label = stringResource(R.string.download_remove_dialog_check_text),
-                    enabled = download && !working,
-                )
+                Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Column {
+                        LabeledCheckbox(Modifier.fillMaxWidth(), download, {
+                            removeDownload = it
+                            if (!it) deleteFiles = false
+                        }, stringResource(R.string.version_remove_download), enabled = hasDownload && !working)
+                        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.SubdirectoryArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.outline,
+                            )
+                            LabeledCheckbox(
+                                Modifier.fillMaxWidth(),
+                                checked = download && deleteFiles,
+                                onCheckedChange = { deleteFiles = it },
+                                label = stringResource(R.string.download_remove_dialog_check_text),
+                                enabled = download && !working,
+                            )
+                        }
+                    }
+                }
                 LabeledCheckbox(
                     Modifier.fillMaxWidth(),
                     checked = favorite,

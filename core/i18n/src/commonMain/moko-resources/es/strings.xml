@@ -50,7 +50,7 @@
     <string name="error_reading_failed">Lectura Fallida</string>
     <string name="error_out_of_range">Fuera de rango</string>
     <string name="error_parse_error">Análisis erróneo</string>
-    <string name="error_509">509</string>
+    <string name="error_509">Límite de imágenes alcanzado</string>
     <string name="error_invalid_url">Url invalida</string>
     <string name="error_get_ptoken_error">Error al obtener token</string>
     <string name="error_cant_save_image">Imposible guardar la imagen</string>
@@ -68,7 +68,7 @@
     <string name="gallery_list_empty_hit">El mundo es grande y el panda está sentado solo</string>
 
     <string name="keyword_search">Búsqueda por palabras clave</string>
-    <string name="image_search">Búsqueda de imagen</string>
+    <string name="image_search">Búsqueda de imágenes</string>
     <string name="search_image">Búsqueda de imágenes</string>
 
     <string name="search_sh">Mostrar galerías borradas</string>
@@ -78,7 +78,7 @@
     <string name="select_image_first">Seleccione la imagen primero</string>
     <string name="search_sp_to">hasta</string>
     <string name="search_sf">Deshabilitar filtros para:</string>
-    <string name="search_sfl">Lenguaje</string>
+    <string name="search_sfl">Idioma</string>
     <string name="search_sfu">Uploader</string>
     <string name="search_sft">Etiqueta</string>
 
@@ -120,7 +120,7 @@
     <string name="rate_failed">Valoración fallida</string>
     <string name="no_torrents">Sin torrents</string>
     <string name="torrents">Torrents</string>
-    <string name="not_favorited">No en favoritos</string>
+    <string name="not_favorited">No está en favoritos</string>
     <string name="add_favorites_dialog_title">Añadir a favoritos - Elige categoría</string>
     <string name="remove_from_favorite_success">Eliminado de favoritos</string>
     <string name="add_to_favorite_failure">No se ha podido agregar a favoritos</string>
@@ -157,7 +157,7 @@
     <string name="key_pages">Páginas</string>
     <string name="key_size">Tamaño</string>
     <string name="key_favorite_count">Número de favoritos</string>
-    <string name="key_favorited">Favorito</string>
+    <string name="key_favorited">Favoritos en la nube</string>
     <string name="key_rating_count">Número de valoraciones</string>
     <string name="key_rating">Valoración</string>
     <string name="key_torrents">Torrents</string>
@@ -189,14 +189,14 @@
     <string name="download_state_failed_2">%d incompleto</string>
     <string name="download_state_finish">Completado</string>
     <string name="stat_509_alert_title">Alerta 509</string>
-    <string name="stat_509_alert_text">Se alcanzó el límite de imágenes. Detenga la descarga y espere un poco</string>
+    <string name="stat_509_alert_text">Límite de imágenes alcanzado. Pausa las descargas e inténtalo más tarde.</string>
     <string name="stat_download_done_title">Descarga completada</string>
     <string name="stat_download_done_text_succeeded">%d completada</string>
     <string name="stat_download_done_text_failed">%d fallido</string>
     <string name="stat_download_done_text_mix">%1$d completado, %2$d fallido</string>
     <string name="stat_download_done_line_succeeded">Completado: %s</string>
     <string name="stat_download_done_line_failed">Fallido: %s</string>
-    <string name="download_remove_dialog_title">Quitar el elemento de la lista de descargas</string>
+    <string name="download_remove_dialog_title">Quitar de la lista de descargas</string>
     <string name="download_remove_dialog_message">¿Borrar %s de la lista de descargas?</string>
     <string name="download_remove_dialog_message_2">¿Borrar %d galerías de la lista de descargas?</string>
     <string name="download_remove_dialog_check_text">Borrar imágenes</string>
@@ -244,7 +244,7 @@
     <string name="settings_eh_gallery_site">Seleccionar galería</string>
     <string name="settings_eh_list_mode">Vista de galerías</string>
     <string name="settings_eh_list_mode_detail">Con detalles</string>
-    <string name="settings_eh_list_mode_thumb">Solo portada</string>
+    <string name="settings_eh_list_mode_thumb">Miniaturas</string>
     <string name="settings_eh_detail_size">Ancho de las tarjetas</string>
     <string name="settings_eh_detail_size_long">Ancho</string>
     <string name="settings_eh_detail_size_short">Estrecho</string>
@@ -268,7 +268,7 @@
     <string name="settings_download_preload_image">Precargar imagen</string>
     <string name="settings_download_preload_image_summary">Precargar las siguientes %s imágenes</string>
     <string name="settings_download_download_origin_image">Descargar imagen original</string>
-    <string name="settings_download_download_origin_image_summary">¡Cuidado! Podrías recibir error 509</string>
+    <string name="settings_download_download_origin_image_summary">Atención: puede requerir GP.</string>
     <string name="settings_download_restore_download_items">Restaurar los elementos de descarga</string>
     <string name="settings_download_restore_download_items_summary">Restaurar todos los elementos de descarga en la ruta de descarga</string>
     <string name="settings_download_restore_not_found">No se han encontrado elementos para restaurar</string>
@@ -286,10 +286,10 @@
     <string name="settings_advanced_dump_logcat_summary">Guardar logcat en almacenamiento externo</string>
     <string name="settings_advanced_dump_logcat_failed">Guardado de logcat fallido</string>
     <string name="settings_advanced_dump_logcat_to">Logcat guardado en %s</string>
-    <string name="settings_advanced_read_cache_size">Tamaño del caché (archivos temporales)</string>
+    <string name="settings_advanced_read_cache_size">Tamaño de la caché de lectura</string>
     <string name="settings_advanced_app_language_title">Idioma</string>
     <string name="settings_advanced_export_data">Exportar datos</string>
-    <string name="settings_advanced_export_data_summary">Guardar datos en almacenamiento externo, tales como la lista de descarga, lista de búsqueda rápida, entre otros</string>
+    <string name="settings_advanced_export_data_summary">Guardar la lista de descargas, las búsquedas guardadas y otros datos en el almacenamiento externo</string>
     <string name="settings_advanced_export_data_to">Datos exportados en %s</string>
     <string name="settings_advanced_export_data_failed">Exportación de datos fallido</string>
     <string name="settings_advanced_import_data">Importar datos</string>
@@ -351,7 +351,7 @@
     <string name="error_password_cannot_empty">La contraseña no puede estar vacía</string>
     <string name="error_something_wrong_happened">Ocurrió algo malo</string>
     <string name="settings_privacy">Privacidad</string>
-    <string name="filter">Bloqueo de galerías</string>
+    <string name="filter">Filtrado de galerías</string>
     <string name="filter_title">Título</string>
     <string name="filter_uploader">Uploader</string>
     <string name="filter_tag">Etiqueta</string>
@@ -366,7 +366,7 @@
 
     <string name="settings_privacy_secure">Impedir capturas de pantalla</string>
     <string name="settings_privacy_secure_summary">Si habilitas esta opción no podrás hacer captura de pantalla y el sistema no mostrará una previsualización en el multitareas.\n\nDeberás reiniciar la aplicación para activar esta función.</string>
-    <string name="u_config">Ajustes EHentai</string>
+    <string name="u_config">Configuración de EHentai</string>
     <string name="apply_tip">Toca la marca de verificación para guardar los cambios</string>
     <string name="dark_theme_follow_system">Sigue el sistema</string>
     <string name="cached_export">Exportar páginas en caché</string>
@@ -398,7 +398,7 @@
     <string name="cached_export_warnings">Mostrar u ocultar avisos (primeros %1$d)</string>
     <string name="cached_export_failed_pages">No se pudieron guardar %1$d páginas.</string>
     <string name="read_cache_size_custom">Personalizado</string>
-    <string name="read_cache_cleanup">Limpiar caché de lectura</string>
+    <string name="read_cache_cleanup">Limpiar la caché de lectura</string>
     <string name="read_cache_cleanup_summary">Borrar imágenes en caché por fecha o galería</string>
     <string name="read_cache_cleanup_by_time">Por fecha y hora</string>
     <string name="read_cache_cleanup_by_gallery">Por galería</string>
@@ -458,4 +458,32 @@
     <string name="combined_rename">Cambiar nombre</string>
     <string name="combined_edit">Editar combinación</string>
     <string name="combined_find_tags">Buscar etiquetas</string>
+    <string name="remove_from_favourites">Quitar de favoritos</string>
+    <string name="image_limits">Límite de imágenes</string>
+    <string name="image_limits_usage_hint">Aviso sobre el límite de imágenes</string>
+    <string name="image_limits_usage_description">Si en E-Hentai eliges una resolución superior a 1280x, al alcanzar el límite de imágenes solo podrás ver imágenes de hasta 1280x y la preferencia cambiará a Auto. Aunque el límite se restablezca con el tiempo o con GP, tendrás que volver a elegir la resolución. Podrás seguir usando GP para ver o descargar los originales.</string>
+    <string name="image_limits_usage_hide">Desactivar aviso</string>
+    <string name="image_limits_usage_acknowledge">Entendido</string>
+    <string name="image_limits_usage_available">Por debajo del límite de imágenes</string>
+    <string name="image_limits_usage_near">Cerca del límite de imágenes</string>
+    <string name="image_limits_usage_exhausted">Límite de imágenes alcanzado</string>
+    <string name="image_limits_summary">En uso: </string>
+    <string name="image_limits_normal">Sin restricciones</string>
+    <string name="image_limits_restricted">Resolución limitada a 1280x</string>
+    <string name="version_download_missing">Fuera de la lista de descargas</string>
+    <string name="version_download_incomplete">Descarga incompleta</string>
+    <string name="version_download_unknown">Estado de descarga desconocido</string>
+    <string name="version_favorite_absent">No está en favoritos</string>
+    <string name="version_favorite_present">En favoritos</string>
+    <string name="version_favorite_unknown">Estado de favoritos desconocido</string>
+    <string name="version_status_hint">%1$s. Mantén pulsado para limpiar.</string>
+    <string name="version_cleanup">Limpiar esta versión</string>
+    <string name="version_remove_local_favorite">Quitar de favoritos locales</string>
+    <string name="version_remove_cloud_favorite">Quitar de favoritos en la nube</string>
+    <string name="version_checking_favorite">Comprobando favoritos…</string>
+    <string name="version_cleanup_success">Completado: %1$s</string>
+    <string name="version_cleanup_failure">No se pudo completar: %1$s</string>
+    <string name="version_already_downloaded">Esta versión ya está descargada. Mantén pulsado para limpiarla.</string>
+    <string name="incremental_download">Descarga incremental</string>
+    <string name="version_remove_download">Quitar de la lista de descargas</string>
 </resources>

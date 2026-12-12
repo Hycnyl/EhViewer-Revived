@@ -44,7 +44,7 @@
     <string name="error_reading_failed">讀取失敗</string>
     <string name="error_out_of_range">超出範圍</string>
     <string name="error_parse_error">解析失敗</string>
-    <string name="error_509">509</string>
+    <string name="error_509">圖片配額已耗盡</string>
     <string name="error_invalid_url">不正確的連結</string>
     <string name="error_get_ptoken_error">取得 pToken 時發生錯誤</string>
     <string name="error_cant_save_image">無法儲存圖片</string>
@@ -128,7 +128,7 @@
     <string name="not_favorited">未收藏</string>
     <string name="add_favorites_dialog_title">新增到收藏裡</string>
     <string name="add_to_favorite_success">已新增至收藏中</string>
-    <string name="remove_from_favorite_success">從收藏中移除</string>
+    <string name="remove_from_favorite_success">已移除收藏</string>
     <string name="add_to_favorite_failure">無法新增至收藏</string>
     <string name="remove_from_favorite_failure">無法從收藏中移除</string>
     <string name="filter_the_uploader">把上傳者“%s”加入過濾列表？</string>
@@ -152,7 +152,7 @@
     <string name="copied_to_clipboard">已複製到剪貼簿</string>
     <string name="key_gid">GID</string>
     <string name="key_token">Token</string>
-    <string name="key_url">網址</string>
+    <string name="key_url">連結</string>
     <string name="key_title">標題</string>
     <string name="key_title_jpn">日文標題</string>
     <string name="key_thumb">縮圖</string>
@@ -165,7 +165,7 @@
     <string name="key_pages">頁數</string>
     <string name="key_size">大小</string>
     <string name="key_favorite_count">收藏次數</string>
-    <string name="key_favorited">收藏</string>
+    <string name="key_favorited">雲端收藏</string>
     <string name="key_rating_count">評分次數</string>
     <string name="key_rating">分數</string>
     <string name="key_torrents">種子數</string>
@@ -211,7 +211,7 @@
     <string name="download_state_failed_2">還有 %d 未完成</string>
     <string name="download_state_finish">已完成</string>
     <string name="stat_509_alert_title">509 警告</string>
-    <string name="stat_509_alert_text">圖片流量已用盡。請停止下載，休息一下。</string>
+    <string name="stat_509_alert_text">圖片配額已耗盡。請暫停下載，稍後再試。</string>
     <string name="stat_download_done_title">下載結束</string>
     <string name="stat_download_done_text_succeeded">有 %d 項已成功下載</string>
     <string name="stat_download_done_text_failed">有 %d 項下載失敗</string>
@@ -235,7 +235,7 @@
     <string name="download_speed_text_2">%1$s，剩餘 %2$s</string>
     <string name="remember_download_label">記住下載標籤</string>
     <string name="default_download_label">預設下載標籤</string>
-    <string name="added_to_download_list">已新增至下載列表</string>
+    <string name="added_to_download_list">已新增至下載清單</string>
     <string name="select_grouping_mode">切換篩選依據</string>
     <string name="select_grouping_mode_custom">標籤</string>
     <string name="select_grouping_mode_artist">作者</string>
@@ -319,7 +319,7 @@
     <string name="settings_download_preload_image">預載圖片</string>
     <string name="settings_download_preload_image_summary">向後預載 %s 張圖片</string>
     <string name="settings_download_download_origin_image">下載原圖</string>
-    <string name="settings_download_download_origin_image_summary">這很危險！勾選這個選項會導致圖片流量配額快速耗用</string>
+    <string name="settings_download_download_origin_image_summary">注意：可能需要 GP。</string>
     <string name="settings_download_save_as_cbz">儲存為 CBZ 壓縮檔</string>
     <string name="settings_download_archive_metadata">壓縮檔中繼資料</string>
     <string name="settings_download_archive_metadata_summary">下載壓縮檔時產生 ComicInfo.xml</string>
@@ -354,7 +354,7 @@
     <string name="settings_download_restore_failed">復原失敗</string>
     <string name="settings_download_restore_successfully">成功復原 %d 項</string>
     <string name="settings_download_clean_redundancy">清除冗餘的檔案</string>
-    <string name="settings_download_clean_redundancy_summary">清除已下載但不在下載列表中的圖檔</string>
+    <string name="settings_download_clean_redundancy_summary">清除已下載但不在下載清單中的圖檔</string>
     <string name="settings_download_clean_redundancy_no_redundancy">未發現冗餘檔案</string>
     <string name="settings_download_clean_redundancy_done">完成冗餘檔案清理，共清理了 %d 個檔案</string>
     <string name="settings_advanced">進階</string>
@@ -369,7 +369,7 @@
     <string name="settings_advanced_read_cache_size">閱讀快取大小</string>
     <string name="settings_advanced_app_language_title">語言</string>
     <string name="settings_advanced_export_data">匯出檔案</string>
-    <string name="settings_advanced_export_data_summary">儲存資料至外接儲存裝置，例如下載列表，快速搜尋列表</string>
+    <string name="settings_advanced_export_data_summary">將下載清單、搜尋組合等資料儲存至外部儲存空間</string>
     <string name="settings_advanced_export_data_to">已匯出資料至 %s</string>
     <string name="settings_advanced_export_data_failed">無法匯出資料</string>
     <string name="settings_advanced_import_data">匯入檔案</string>
@@ -560,7 +560,7 @@
     <string name="zoom_start_right">右邊</string>
     <string name="zoom_start_center">中間</string>
     <string name="pref_rotation_type">預設螢幕方向</string>
-    <string name="rotation_free">自動</string>
+    <string name="rotation_free">跟隨系統</string>
     <string name="rotation_force_portrait">鎖定直向</string>
     <string name="rotation_force_landscape">鎖定橫向</string>
     <string name="custom_filter">濾鏡</string>
@@ -914,4 +914,5 @@
     <string name="version_checking_favorite">正在確認收藏狀態…</string>
     <string name="version_cleanup_success">已完成：%1$s</string>
     <string name="version_cleanup_failure">未完成：%1$s</string>
+    <string name="version_already_downloaded">此版本已下載完成，長按可清理。</string>
 </resources>

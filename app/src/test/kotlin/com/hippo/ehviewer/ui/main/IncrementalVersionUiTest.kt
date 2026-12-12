@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -70,6 +70,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35], qualifiers = "en-rUS-w360dp-h740dp-mdpi")
@@ -200,6 +201,8 @@ class IncrementalVersionUiTest {
         compose.onNodeWithText("Viewing").assertExists()
         compose.onNodeWithText("Latest").assertIsDisplayed()
         compose.onNodeWithText("Expunged: False").assertIsDisplayed()
+        val status = compose.onNodeWithContentDescription("Download incomplete · Favorited")
+        assertEquals(32f, status.fetchSemanticsNode().boundsInRoot.width, 0f)
         capture("$theme-version-card", compose.onNodeWithTag("version"))
     }
 
@@ -231,10 +234,37 @@ class IncrementalVersionUiTest {
         toggle.performClick()
         compose.runOnIdle { state = DownloadInfo.STATE_FINISH }
         compose.onNodeWithText("Downloaded").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Switch to ordinary download").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Switch to normal download").assertDoesNotExist()
         compose.runOnIdle { state = DownloadInfo.STATE_INVALID }
         toggle.assertIsDisplayed()
         compose.onNodeWithText("Download").assertIsDisplayed()
+    }
+
+    @Test
+    fun cleanupResetsFileDeletionWithParent() {
+        var result: VersionCleanupChoice? = null
+        var dark by mutableStateOf(false)
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+                VersionCleanupDialog(target.title.orEmpty(), hasDownload = true, hasFavorite = true, dismiss = {}, confirm = { result = it })
+            }
+        }
+        val remove = compose.onNodeWithText("Remove download item")
+        val files = compose.onNodeWithText("Delete image files")
+        val confirm = compose.onNodeWithText("OK")
+        confirm.assertIsNotEnabled()
+        files.assertIsNotEnabled()
+        capture("light-cleanup-default", compose.onNode(isDialog()))
+        remove.performClick()
+        files.assertIsEnabled().performClick()
+        remove.performClick()
+        confirm.assertIsNotEnabled()
+        files.assertIsNotEnabled()
+        compose.runOnIdle { dark = true }
+        remove.performClick()
+        capture("dark-cleanup-parent", compose.onNode(isDialog()))
+        confirm.performClick()
+        compose.runOnIdle { assertEquals(VersionCleanupChoice(true, false, false), result) }
     }
 
     @Test
@@ -268,12 +298,21 @@ class IncrementalVersionUiTest {
             download = VersionDownloadStatus.Complete
         }
         val finished = compose.onNodeWithContentDescription("Downloaded · Favorited")
-        finished.assertHasNoClickAction().performTouchInput { click() }
+        finished.assertHasClickAction().performTouchInput { click() }
+        compose.runOnIdle {
+            assertEquals("This version is already downloaded. Long press to clean up.", ShadowToast.getTextOfLatestToast())
+            assertEquals(1, opened)
+            assertEquals(0, navigated)
+        }
+        compose.onNode(isDialog()).assertDoesNotExist()
         finished.performTouchInput { longClick() }
-        val remove = compose.onNodeWithText("Remove download entry")
+        val remove = compose.onNodeWithText("Remove download item")
         val files = compose.onNodeWithText("Delete image files")
-        val favorite = compose.onNodeWithText("Remove from favourites")
+        val favorite = compose.onNodeWithText("Remove from favorites")
         val confirm = compose.onNodeWithText("OK")
+        confirm.assertIsNotEnabled()
+        files.assertIsNotEnabled()
+        remove.performClick()
         confirm.assertIsEnabled()
         files.assertIsEnabled().performClick()
         remove.performClick()
@@ -283,7 +322,7 @@ class IncrementalVersionUiTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle { assertEquals(null, selection) }
         finished.performTouchInput { longClick() }
-        remove.performClick()
+        confirm.assertIsNotEnabled()
         favorite.performClick()
         confirm.performClick()
         compose.runOnIdle {

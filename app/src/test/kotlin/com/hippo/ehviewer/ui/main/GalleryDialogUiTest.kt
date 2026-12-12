@@ -127,14 +127,15 @@ class GalleryDialogUiTest {
             }
         }
 
-        val icon = compose.onNodeWithContentDescription("Image quota nearly exhausted")
+        compose.onNodeWithText("Image Limits").assertExists()
+        val icon = compose.onNodeWithContentDescription("Approaching the image limit")
         icon.performClick()
-        compose.onNodeWithText("Image Quota Usage Tip").assertExists()
+        compose.onNodeWithText("Image Limits Usage Tip").assertExists()
         compose.onNodeWithText("Got it").performClick()
-        compose.onNodeWithText("Image Quota Usage Tip").assertDoesNotExist()
+        compose.onNodeWithText("Image Limits Usage Tip").assertDoesNotExist()
         icon.performClick()
         compose.onNodeWithText("Turn off tip").performClick()
-        compose.onNodeWithText("Image Quota Usage Tip").assertDoesNotExist()
+        compose.onNodeWithText("Image Limits Usage Tip").assertDoesNotExist()
         icon.assertDoesNotExist()
         compose.onNodeWithText("Quota figures").assertExists()
     }
@@ -166,7 +167,7 @@ class GalleryDialogUiTest {
                 )
             }
         }
-        compose.onNodeWithContentDescription("Outside the download list · Not favorited").performClick()
+        compose.onNodeWithContentDescription("Not in the download list · Not favorited").performClick()
         compose.runOnIdle { assertEquals(1, attempts) }
     }
 
@@ -354,7 +355,7 @@ class GalleryDialogUiTest {
                 }
             }
         }
-        val action = compose.onNodeWithContentDescription("Outside the download list · Not favorited")
+        val action = compose.onNodeWithContentDescription("Not in the download list · Not favorited")
         action.assertDoesNotExist()
         compose.runOnIdle { availability.value = true }
         action.assertExists()

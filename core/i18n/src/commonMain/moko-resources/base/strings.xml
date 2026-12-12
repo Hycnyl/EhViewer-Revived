@@ -32,7 +32,7 @@
     <string name="homepage">Homepage</string>
     <string name="subscription">Subscription</string>
     <string name="whats_hot">What\'s hot</string>
-    <string name="favourite">Favourite</string>
+    <string name="favourite">Favorite</string>
     <string name="history">History</string>
     <string name="downloads">Downloads</string>
     <string name="settings">Settings</string>
@@ -58,7 +58,7 @@
     <string name="error_reading_failed">Reading Failed</string>
     <string name="error_out_of_range">Out of range</string>
     <string name="error_parse_error">Parse error</string>
-    <string name="error_509">Image quota exhausted</string>
+    <string name="error_509">Image limit reached</string>
     <string name="error_ip_banned">IP banned</string>
     <string name="error_invalid_url">Invalid URL</string>
     <string name="error_get_ptoken_error">Get pToken error</string>
@@ -76,12 +76,12 @@
     <!-- Gallery List -->
     <string name="gallery_list_search_bar_hint_exhentai">Search ExHentai</string>
     <string name="gallery_list_search_bar_hint_e_hentai">Search E-Hentai</string>
-    <string name="gallery_list_search_bar_open_gallery">Open the gallery</string>
+    <string name="gallery_list_search_bar_open_gallery">Open gallery</string>
     <string name="gallery_list_empty_hit">The World is Big and the panda sit alone</string>
     <string name="gallery_list_empty_hit_subscription">Subscribe to tags in Settings-&gt;EH-&gt;My tags</string>
     <string name="keyword_search">Keyword search</string>
     <string name="image_search">Image search</string>
-    <string name="search_image">Image Search</string>
+    <string name="search_image">Image search</string>
     <string name="search_sh">Expunged</string>
     <string name="search_sto">Has Torrent</string>
     <string name="search_sr">Minimum Rating</string>
@@ -96,8 +96,8 @@
     <string name="search_sft">Tags</string>
     <string name="select_image">Select image</string>
     <string name="select_image_first">Please select image first</string>
-    <string name="add_to_favourites">Add to favourites</string>
-    <string name="remove_from_favourites">Remove from favourites</string>
+    <string name="add_to_favourites">Add to favorites</string>
+    <string name="remove_from_favourites">Remove from favorites</string>
     <string name="delete_downloads">Delete downloads</string>
     <string name="quick_search">Quick search</string>
     <string name="quick_search_tip">Tap \"+\" to add Quick Search</string>
@@ -174,7 +174,7 @@
     <string name="key_url">URL</string>
     <string name="key_title">Title</string>
     <string name="key_title_jpn">Jpn Title</string>
-    <string name="key_thumb">Thumb</string>
+    <string name="key_thumb">Thumbnail</string>
     <string name="key_category">Category</string>
     <string name="key_uploader">Uploader</string>
     <string name="key_posted">Posted</string>
@@ -184,7 +184,7 @@
     <string name="key_pages">Pages</string>
     <string name="key_size">Size</string>
     <string name="key_favorite_count">Favorite count</string>
-    <string name="key_favorited">Cloud Favorite</string>
+    <string name="key_favorited">Cloud Favorites</string>
     <string name="key_rating_count">Rating count</string>
     <string name="key_rating">Rating</string>
     <string name="key_torrents">Torrents</string>
@@ -230,14 +230,14 @@
     <string name="download_state_failed_2">%d incomplete</string>
     <string name="download_state_finish">Done</string>
     <string name="stat_509_alert_title">509 Alert</string>
-    <string name="stat_509_alert_text">Image limit has been reached. Please stop download and have a relax.</string>
+    <string name="stat_509_alert_text">Image limit reached. Pause downloads and try again later.</string>
     <string name="stat_download_done_title">Download Finished</string>
     <string name="stat_download_done_text_succeeded">%d succeeded</string>
     <string name="stat_download_done_text_failed">%d failed</string>
     <string name="stat_download_done_text_mix">%1$d succeeded, %2$d failed</string>
     <string name="stat_download_done_line_succeeded">Succeeded: %s</string>
     <string name="stat_download_done_line_failed">Failed: %s</string>
-    <string name="download_remove_dialog_title">Remove Download Item</string>
+    <string name="download_remove_dialog_title">Remove download item</string>
     <string name="download_remove_dialog_message">Remove %s from download list ?</string>
     <string name="download_remove_dialog_message_2">Remove %d items from download list ?</string>
     <string name="download_remove_dialog_check_text">Delete image files</string>
@@ -312,7 +312,7 @@
     <string name="settings_eh_detail_size">Detail card width</string>
     <string name="settings_eh_detail_size_long">Wide</string>
     <string name="settings_eh_detail_size_short">Narrow</string>
-    <string name="settings_eh_thumb_columns">Thumb columns</string>
+    <string name="settings_eh_thumb_columns">Thumbnail columns</string>
     <string name="settings_eh_show_jpn_title">Show Japanese title</string>
     <string name="settings_eh_show_jpn_title_summary">Require enabling Japanese Title in Settings on EHentai website</string>
     <string name="settings_eh_show_gallery_pages">Show gallery pages</string>
@@ -392,20 +392,20 @@
     <string name="settings_advanced_dump_logcat_summary">Save logcat to external storage</string>
     <string name="settings_advanced_dump_logcat_failed">Dump logcat failed</string>
     <string name="settings_advanced_dump_logcat_to">Logcat dumped to %s</string>
-    <string name="settings_advanced_read_cache_size">Read cache size</string>
+    <string name="settings_advanced_read_cache_size">Reading cache size</string>
     <string name="settings_advanced_app_language_title">Language</string>
     <string name="settings_advanced_enable_quic">QUIC support</string>
     <string name="settings_advanced_hardware_bitmap_threshold">Hardware bitmap (better performance) threshold</string>
     <string name="settings_advanced_hardware_bitmap_threshold_summary">Try decreasing this if long images fail to load</string>
     <string name="settings_advanced_export_data">Export data</string>
-    <string name="settings_advanced_export_data_summary">Save data like download list, quick search list, to external storage</string>
+    <string name="settings_advanced_export_data_summary">Save data such as the download list and search combinations to external storage</string>
     <string name="settings_advanced_export_data_to">Exported data to %s</string>
     <string name="settings_advanced_export_data_failed">Failed to export data</string>
     <string name="settings_advanced_import_data">Import data</string>
     <string name="settings_advanced_import_data_summary">Load data which were previously saved</string>
     <string name="settings_advanced_import_data_successfully">Data imported</string>
     <string name="settings_advanced_backup_favorite">Backup favorite list</string>
-    <string name="settings_advanced_backup_favorite_summary">Backup remote favorite list to local</string>
+    <string name="settings_advanced_backup_favorite_summary">Back up Cloud Favorites to this device</string>
     <string name="settings_advanced_backup_favorite_start">Backing up favorite list %s</string>
     <string name="settings_advanced_backup_favorite_nothing">Nothing to backup</string>
     <string name="settings_advanced_backup_favorite_success">Backup favorite list success</string>
@@ -462,13 +462,13 @@
     <string name="insufficient_funds">Insufficient Funds</string>
     <string name="insufficient_gp">Insufficient GP to download original images</string>
     <string name="image_limits">Image Limits</string>
-    <string name="image_limits_usage_hint">Image Quota Usage Tip</string>
-    <string name="image_limits_usage_description">If your preferred image resolution on E-Hentai is higher than 1280x, take note. When you use up your image quota, you can only view 1280x images and your preferred resolution is set to Auto. When the quota recovers over time or you spend GP to reset it, the previous setting is not restored automatically. You may continue viewing lower-resolution images without realizing it. Using GP to access or download original images is unaffected.</string>
+    <string name="image_limits_usage_hint">Image Limits Usage Tip</string>
+    <string name="image_limits_usage_description">If you set your preferred image resolution above 1280x on E-Hentai, reaching your image limit restricts images to 1280x and sets your preference to Auto. Your previous setting is not restored when the limit resets over time or you reset it with GP. Check the setting to avoid viewing lower-resolution images. You can still use GP to view or download originals.</string>
     <string name="image_limits_usage_hide">Turn off tip</string>
     <string name="image_limits_usage_acknowledge">Got it</string>
-    <string name="image_limits_usage_available">Image quota available</string>
-    <string name="image_limits_usage_near">Image quota nearly exhausted</string>
-    <string name="image_limits_usage_exhausted">Image quota exhausted</string>
+    <string name="image_limits_usage_available">Below the image limit</string>
+    <string name="image_limits_usage_near">Approaching the image limit</string>
+    <string name="image_limits_usage_exhausted">Image limit reached</string>
     <string name="image_limits_summary">Used: </string>
     <string name="image_limits_normal">No restrictions</string>
     <string name="image_limits_restricted">Image resolution restricted to 1280x</string>
@@ -542,7 +542,7 @@
     <string name="passwd_cannot_be_empty">Password can\'t be empty</string>
     <string name="list_tile_thumb_size">Detail cover size</string>
     <string name="account_name">Account</string>
-    <string name="preload_thumb_aggressively">Preload thumbs aggressively</string>
+    <string name="preload_thumb_aggressively">Preload thumbnails aggressively</string>
     <string name="animate_items">List item animations</string>
     <string name="animate_items_summary">Try disabling this if you are facing crashes / frame drops</string>
     <string name="desktop_site">Desktop site</string>
@@ -575,7 +575,7 @@
     <string name="decode_image_error">The image couldn\'t be loaded</string>
     <string name="action_retry">Retry</string>
     <string name="label_default">Default</string>
-    <string name="rotation_free">Free</string>
+    <string name="rotation_free">Follow system</string>
     <string name="rotation_portrait">Portrait</string>
     <string name="rotation_reverse_portrait">Reverse portrait</string>
     <string name="rotation_landscape">Landscape</string>
@@ -614,7 +614,7 @@
     <string name="white_background">White</string>
     <string name="gray_background">Gray</string>
     <string name="black_background">Black</string>
-    <string name="automatic_background">Auto</string>
+    <string name="automatic_background">Automatic</string>
     <string name="l_nav">L shaped</string>
     <string name="kindlish_nav">Kindle-ish</string>
     <string name="edge_nav">Edge</string>
@@ -662,9 +662,9 @@
     <string name="cached_export_loose">Export images</string>
     <string name="cached_export_cbz">Export CBZ</string>
     <string name="cached_export_scanning">Scanning local files only…</string>
-    <string name="cached_export_empty">No complete local pages were found. No download entry or empty archive will be created.</string>
+    <string name="cached_export_empty">No complete local pages were found. No download item or empty archive will be created.</string>
     <string name="cached_export_unknown">Total page count is unknown. Cache indices up to page %1$d were scanned; higher pages may be missed. The highest observed page is only a lower bound.</string>
-    <string name="cached_export_help">This feature cannot and should not replace normal downloads. If you can still access the gallery, please use the normal download process to save it locally. Only use this feature to recover cached pages when [the gallery is in your favourites + its images are cached on this device + the gallery has been removed].</string>
+    <string name="cached_export_help">This feature cannot and should not replace normal downloads. If you can still access the gallery, please use the normal download process to save it locally. Only use this feature to recover cached pages when [the gallery is in your favorites + its images are cached on this device + the gallery has been removed].</string>
     <string name="cached_export_progress">Exporting cached pages. Please keep this window open and wait. Progress: %1$d / %2$d image files.</string>
     <string name="cached_export_page_numbers">Saved page numbers (first 100): %1$s</string>
     <string name="cached_export_failed_pages">%1$d discovered pages could not be saved.</string>
@@ -743,7 +743,7 @@
     <string name="gallery_version_stage_first">First gallery page</string>
     <string name="gallery_version_stage_candidates">Candidate metadata</string>
     <string name="gallery_version_stage_trace">Parent tracing</string>
-    <string name="gallery_version_stage_validation">Chain validation</string>
+    <string name="gallery_version_stage_validation">Version history validation</string>
     <string name="gallery_version_issue_network">Network request failed</string>
     <string name="gallery_version_issue_http">Server returned an error status</string>
     <string name="gallery_version_issue_login">Sign in again</string>
@@ -756,7 +756,7 @@
     <string name="gallery_version_issue_token">Token is missing or invalid</string>
     <string name="gallery_version_issue_budget">Request budget for this attempt is exhausted</string>
     <string name="gallery_version_issue_parent">Parent relationship is unconfirmed</string>
-    <string name="gallery_version_issue_unlinked">Candidates could not join the verified chain</string>
+    <string name="gallery_version_issue_unlinked">Some versions could not be linked to the verified version history.</string>
     <string name="gallery_version_issue_cycle">A cycle was detected</string>
     <string name="gallery_version_issue_roles">Key version relationships are unresolved</string>
     <string name="gallery_version_issue_unknown">Unexpected loading error</string>
@@ -766,7 +766,7 @@
     <string name="gallery_version_show_diagnostics">Details</string>
     <string name="gallery_version_hide_diagnostics">Hide details</string>
     <string name="gallery_version_budget_details">Request budget: %1$d · Used: %2$d\nMetadata still needed: %3$d nodes</string>
-    <string name="gallery_version_load_strategy">Version chain loading</string>
+    <string name="gallery_version_load_strategy">Version history loading method</string>
     <string name="gallery_version_load_gnd_first">GND first (recommended)</string>
     <string name="gallery_version_load_parent_first">Parent Walk first</string>
     <string name="gallery_newer_versions">Newer versions</string>
@@ -852,7 +852,7 @@
 
     <string name="combined_search">Combined search</string>
     <string name="combined_builder">Build a search</string>
-    <string name="combined_saved">Saved searches</string>
+    <string name="combined_saved">Search combinations</string>
     <string name="combined_favorite_tags">Favorite tags</string>
     <string name="combined_favorite_tag">Favorite tag</string>
     <string name="combined_unfavorite_tag">Unfavorite tag</string>
@@ -893,7 +893,7 @@
     <string name="combined_paste_expression">Paste search expression</string>
     <string name="combined_copy_expression">Copy search expression</string>
     <string name="combined_error_tag_conflict">An exclusion prevents a tag condition from matching.</string>
-    <string name="combined_run">Search now</string>
+    <string name="combined_run">Quick search</string>
     <string name="combined_save">Save combination</string>
     <string name="combined_save_copy">Save as new</string>
     <string name="combined_expression_hint">Keywords or an English search expression</string>
@@ -968,11 +968,11 @@
     <string name="incremental_all_local">All pages are already local. A normal download can finish the entry or archive.</string>
     <string name="incremental_plan_changed">The reuse plan changed. Review it before continuing.</string>
     <string name="incremental_destination_changed">The target gallery or download directory changed. Start again.</string>
-    <string name="incremental_target_paused">The target download was paused. Choose ordinary download to resume it.</string>
+    <string name="incremental_target_paused">The target download was paused. Select “Download normally” to resume.</string>
     <string name="incremental_target_finished">The target finished downloading.</string>
-    <string name="gallery_switch_to_normal">Switch to ordinary download</string>
+    <string name="gallery_switch_to_normal">Switch to normal download</string>
     <string name="gallery_switch_to_incremental">Switch to incremental download</string>
-    <string name="version_download_missing">Outside the download list</string>
+    <string name="version_download_missing">Not in the download list</string>
     <string name="version_download_incomplete">Download incomplete</string>
     <string name="version_download_unknown">Download status unknown</string>
     <string name="version_favorite_absent">Not favorited</string>
@@ -981,10 +981,11 @@
     <string name="version_combined_status">%1$s · %2$s</string>
     <string name="version_status_hint">%1$s. Long press to clean up.</string>
     <string name="version_cleanup">Clean up this version</string>
-    <string name="version_remove_download">Remove download entry</string>
+    <string name="version_remove_download">Remove download item</string>
     <string name="version_remove_local_favorite">Remove local favorite</string>
     <string name="version_remove_cloud_favorite">Remove cloud favorite</string>
     <string name="version_checking_favorite">Checking favorite status…</string>
     <string name="version_cleanup_success">Completed: %1$s</string>
     <string name="version_cleanup_failure">Could not complete: %1$s</string>
+    <string name="version_already_downloaded">This version is already downloaded. Long press to clean up.</string>
 </resources>
