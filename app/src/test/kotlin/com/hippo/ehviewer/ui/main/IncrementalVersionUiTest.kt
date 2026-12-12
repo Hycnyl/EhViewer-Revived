@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
@@ -153,14 +154,14 @@ class IncrementalVersionUiTest {
                     2 -> Surface(Modifier.fillMaxWidth().testTag("icons")) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             VersionDownloadStatus.entries.forEachIndexed { index, download ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(download.name, Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall)
                                     for (favorite in VersionFavoriteStatus.entries) {
-                                        Column {
+                                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                             VersionStatusAction(download, favorite, if (index < 2) ({ opens++ }) else null, {})
                                             Text(favorite.name, style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
-                                    Text(download.name, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }

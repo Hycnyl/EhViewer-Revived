@@ -78,8 +78,8 @@ internal fun GalleryDownloadButton(
         val circleSize = 28.dp
         val labelPlacement = if (split) {
             Modifier.padding(vertical = 2.dp).layout { measurable, constraints ->
-                // Center on the whole capsule, reserving the visible circle plus 2 dp on either side.
-                val reserve = (circleSize + 4.dp).roundToPx()
+                // Center on the whole capsule, reserving the visible circle symmetrically.
+                val reserve = circleSize.roundToPx()
                 val label = measurable.measure(constraints.copy(minWidth = 0, maxWidth = (constraints.maxWidth - reserve).coerceAtLeast(0)))
                 val width = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.constrainWidth(label.width + reserve)
                 layout(width, label.height) {
