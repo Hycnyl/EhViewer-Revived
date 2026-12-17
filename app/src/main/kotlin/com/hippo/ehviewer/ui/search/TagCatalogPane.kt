@@ -127,8 +127,9 @@ internal fun TagCatalogPane(
                 for ((namespace, tags) in groups) {
                     item("group-$namespace") { TagCatalogHeading(namespaceDisplayName(namespace, translate)) }
                     items(tags, key = { it.tag.qualifiedName }) { favorite ->
-                        TagCatalogItem(favorite.tag, true, favorite.tag in selected, translate, onChoose) {
-                            scope.launch { toggleFavoriteTag(context, favorite.tag) }
+                        val tag = favorite.tag
+                        TagCatalogItem(tag, true, tag in selected, tag.displayName(translate), onChoose) {
+                            scope.launch { toggleFavoriteTag(context, tag) }
                         }
                     }
                 }
@@ -141,13 +142,13 @@ internal fun TagCatalogPane(
                 } else {
                     if (result.saved.isNotEmpty()) item("saved") { TagCatalogHeading(stringResource(R.string.combined_favorite_tags)) }
                     items(result.saved, key = TagIdentity::qualifiedName) { tag ->
-                        TagCatalogItem(tag, true, tag in selected, translate, onChoose) {
+                        TagCatalogItem(tag, true, tag in selected, tag.displayName(translate), onChoose) {
                             scope.launch { toggleFavoriteTag(context, tag) }
                         }
                     }
                     if (result.catalog.isNotEmpty()) item("catalog") { TagCatalogHeading(stringResource(R.string.combined_dictionary)) }
                     items(result.catalog, key = TagIdentity::qualifiedName) { tag ->
-                        TagCatalogItem(tag, false, tag in selected, translate, onChoose) {
+                        TagCatalogItem(tag, false, tag in selected, tag.displayName(translate), onChoose) {
                             scope.launch { toggleFavoriteTag(context, tag) }
                         }
                     }
@@ -313,15 +314,15 @@ private fun TagCatalogHeading(title: String) {
 }
 
 @Composable
-private fun TagCatalogItem(
+internal fun TagCatalogItem(
     tag: TagIdentity,
     starred: Boolean,
     selected: Boolean,
-    translate: Boolean,
+    displayName: String,
     onChoose: (TagIdentity) -> Unit,
     onStar: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         FilterChip(
             selected = selected,
             onClick = { onChoose(tag) },
@@ -334,7 +335,7 @@ private fun TagCatalogItem(
             border = null,
             label = {
                 Column(Modifier.padding(vertical = 4.dp)) {
-                    Text(tag.displayName(translate))
+                    Text(displayName)
                     Text(tag.qualifiedName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },

@@ -2,6 +2,7 @@ package com.hippo.ehviewer.ui.tools
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +54,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButton
@@ -516,16 +518,25 @@ suspend fun awaitSelectDate(
             }
         },
     ) {
-        DatePicker(
-            state = state,
-            title = {
-                Text(
-                    text = stringResource(id = title),
-                    modifier = Modifier.padding(DatePickerTitlePadding),
-                )
-            },
-            showModeToggle = showModeToggle,
-        )
+        // Finish resizing before DateInput's delayed focus request starts the keyboard animation.
+        val motion = MaterialTheme.motionScheme
+        val pickerMotion = remember(motion) {
+            object : MotionScheme by motion {
+                override fun <T> defaultSpatialSpec() = tween<T>(durationMillis = 200)
+            }
+        }
+        MaterialTheme(motionScheme = pickerMotion) {
+            DatePicker(
+                state = state,
+                title = {
+                    Text(
+                        text = stringResource(id = title),
+                        modifier = Modifier.padding(DatePickerTitlePadding),
+                    )
+                },
+                showModeToggle = showModeToggle,
+            )
+        }
     }
 }
 
