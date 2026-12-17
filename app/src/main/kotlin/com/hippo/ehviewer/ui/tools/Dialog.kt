@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -14,9 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -85,6 +90,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -488,6 +496,27 @@ suspend fun awaitConfirmationOrCancel(
     )
 }
 
+// Keep the calendar's top edge still as the picker shrinks and the IME appears.
+// The transparent space above and below the surface must still dismiss the dialog.
+@Composable
+private fun dateDialogFrame(onDismiss: () -> Unit): Modifier = remember(LocalConfiguration.current, onDismiss) {
+    var anchor = -1
+    var top = 0
+    var bottom = 0
+    Modifier.pointerInput(Unit) {
+        detectTapGestures { if (it.y < top || it.y >= bottom) onDismiss() }
+    }.layout { measurable, constraints ->
+        val dialog = measurable.measure(constraints.copy(minHeight = 0))
+        val free = constraints.maxHeight - dialog.height
+        if (anchor < 0) anchor = free / 2
+        layout(dialog.width, constraints.maxHeight) {
+            top = minOf(anchor, free)
+            bottom = top + dialog.height
+            dialog.place(0, top)
+        }
+    }
+}
+
 context(_: DialogState)
 suspend fun awaitSelectDate(
     @StringRes title: Int,
@@ -505,8 +534,14 @@ suspend fun awaitSelectDate(
         initialDisplayMode,
         selectableDates,
     )
+    val dismiss: () -> Unit = remember(cont) { { cont.cancel() } }
+    val frame = dateDialogFrame(dismiss)
     DatePickerDialog(
-        onDismissRequest = { cont.cancel() },
+        onDismissRequest = dismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        modifier = Modifier.fillMaxHeight().systemBarsPadding().displayCutoutPadding()
+            .then(if (state.displayMode == DisplayMode.Input) Modifier.imePadding() else Modifier)
+            .then(frame),
         confirmButton = {
             TextButton(onClick = { state.selectedDateMillis?.let { cont.resume(it) } ?: cont.cancel() }, shapes = ButtonDefaults.shapes()) {
                 Text(text = stringResource(id = android.R.string.ok))

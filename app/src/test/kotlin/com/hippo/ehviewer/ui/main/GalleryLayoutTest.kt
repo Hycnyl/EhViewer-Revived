@@ -11,17 +11,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.ehviewer.core.i18n.R
 import com.hippo.ehviewer.search.TagIdentity
@@ -61,7 +64,13 @@ class GalleryLayoutTest {
             }
         }
         val dialog = compose.onNode(isDialog())
-        fun height() = dialog.fetchSemanticsNode().boundsInRoot.height.toInt()
+        val heading = compose.onNodeWithText("Go to")
+        val ok = compose.onNodeWithText("OK", ignoreCase = true)
+        val top = heading.fetchSemanticsNode().boundsInRoot.top
+        fun height(): Int {
+            assertEquals(top, heading.fetchSemanticsNode().boundsInRoot.top, 0f)
+            return (ok.fetchSemanticsNode().boundsInRoot.bottom - top).toInt()
+        }
         fun switch(mode: String): List<Int> {
             val sizes = mutableListOf(height())
             compose.onNodeWithContentDescription(mode, substring = true, ignoreCase = true).performClick()
@@ -79,7 +88,7 @@ class GalleryLayoutTest {
         capture("text", dialog)
         val expanding = switch("calendar input")
         compose.mainClock.autoAdvance = true
-        compose.onNodeWithText("OK", ignoreCase = true).performClick()
+        ok.performClick()
         compose.runOnIdle { assertEquals(initial, result) }
 
         assertTrue(shrinking.first() > shrinking.last())
@@ -90,6 +99,27 @@ class GalleryLayoutTest {
             assertTrue(sizes.distinct().size > 3)
             assertTrue(sizes.drop(17).all { it == sizes.last() })
         }
+    }
+
+    @Test
+    fun tapsDismissOnlyOutsideTheVisibleDateSurface() {
+        val dialogs = DialogState()
+        compose.setContent {
+            MaterialTheme(motionScheme = CustomMotionScheme) {
+                Box {
+                    with(dialogs) {
+                        LaunchedEffect(Unit) { awaitSelectDate(R.string.go_to) }
+                        Place()
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Go to").performTouchInput { click() }
+        compose.onNodeWithContentDescription("text input", substring = true, ignoreCase = true).performTouchInput { click() }
+        compose.onNodeWithContentDescription("calendar input", substring = true, ignoreCase = true).assertIsDisplayed()
+        val dialog = compose.onNode(isDialog())
+        dialog.performTouchInput { click(Offset(center.x, height - 8f)) }
+        dialog.assertDoesNotExist()
     }
 
     @Test
